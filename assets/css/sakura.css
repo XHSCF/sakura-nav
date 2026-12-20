@@ -1478,6 +1478,30 @@ select {
   -webkit-line-clamp: 2;
 }
 
+.site-card-description:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.site-description-tooltip {
+  position: fixed;
+  z-index: 90;
+  width: max-content;
+  max-width: min(340px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .site-card-link:hover .site-icon {
     transform: translate3d(0, -2px, 0) rotate(-4deg) scale(1.07);

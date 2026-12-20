@@ -349,6 +349,14 @@
     const now = new Date();
     const currentDay = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
     const normalSearchPlaceholder = search?.getAttribute("placeholder") || "";
+    const descriptionTooltip = document.createElement("div");
+    descriptionTooltip.className = "site-description-tooltip";
+    descriptionTooltip.hidden = true;
+    descriptionTooltip.setAttribute("aria-hidden", "true");
+    document.body.appendChild(descriptionTooltip);
+    let tooltipAnchor = null;
+    let tooltipTimer = 0;
+    let descriptionFrame = 0;
     empty?.setAttribute("data-result-scroll-target", "empty");
     if (siteAnnouncement && siteAnnouncementText && data.announcement?.text) {
       siteAnnouncementText.textContent = data.announcement.text;
@@ -602,6 +610,91 @@
       observedTargets.forEach((target) => contentRevealObserver.observe(target));
     }
 
+    function descriptionIsClipped(description) {
+      return description.clientHeight > 0 && (description.scrollHeight > description.clientHeight ||
+        description.scrollWidth > description.clientWidth);
+    }
+
+    function refreshDescriptionTriggers() {
+      if (descriptionFrame) return;
+      descriptionFrame = window.requestAnimationFrame(() => {
+        descriptionFrame = 0;
+        const cardsRoot = state.hidden ? hiddenSitesRoot : gridRoot;
+        cardsRoot?.querySelectorAll(".site-card-description").forEach((description) => {
+          if (descriptionIsClipped(description)) description.tabIndex = 0;
+          else description.removeAttribute("tabindex");
+        });
+      });
+    }
+
+    function closeDescriptionTooltip() {
+      window.clearTimeout(tooltipTimer);
+      tooltipTimer = 0;
+      tooltipAnchor = null;
+      descriptionTooltip.hidden = true;
+      descriptionTooltip.textContent = "";
+    }
+
+    function positionDescriptionTooltip() {
+      const rect = tooltipAnchor.getBoundingClientRect();
+      const width = document.documentElement.clientWidth;
+      const height = document.documentElement.clientHeight;
+      const inset = 8;
+      const topEdge = Math.max(inset, siteHeader?.getBoundingClientRect().bottom || 0,
+        state.hidden ? 0 : categoryShell?.getBoundingClientRect().bottom || 0);
+      if (rect.bottom <= topEdge || rect.top >= height || !descriptionIsClipped(tooltipAnchor)) {
+        closeDescriptionTooltip();
+        return;
+      }
+      const tooltipWidth = descriptionTooltip.offsetWidth;
+      const tooltipHeight = descriptionTooltip.offsetHeight;
+      const below = rect.bottom + 4;
+      const above = rect.top - tooltipHeight - 4;
+      const top = below + tooltipHeight <= height - inset || above < topEdge ? below : above;
+      descriptionTooltip.style.left = `${Math.max(inset, Math.min(rect.left, width - tooltipWidth - inset))}px`;
+      descriptionTooltip.style.top = `${Math.max(topEdge, Math.min(top, height - tooltipHeight - inset))}px`;
+    }
+
+    function showDescriptionTooltip(description) {
+      closeDescriptionTooltip();
+      if (!description.isConnected || !descriptionIsClipped(description)) return;
+      tooltipAnchor = description;
+      descriptionTooltip.textContent = description.textContent;
+      descriptionTooltip.hidden = false;
+      positionDescriptionTooltip();
+    }
+
+    function bindDescriptionTooltip(description) {
+      description.addEventListener("pointerenter", (event) => {
+        if (event.pointerType !== "mouse" || !descriptionIsClipped(description)) return;
+        if (tooltipAnchor === description) {
+          window.clearTimeout(tooltipTimer);
+          tooltipTimer = 0;
+          return;
+        }
+        closeDescriptionTooltip();
+        tooltipTimer = window.setTimeout(() => showDescriptionTooltip(description), 450);
+      });
+      description.addEventListener("pointerleave", (event) => {
+        if (event.pointerType !== "mouse") return;
+        if (tooltipAnchor === description) {
+          tooltipTimer = window.setTimeout(closeDescriptionTooltip, 150);
+        } else if (!tooltipAnchor) {
+          closeDescriptionTooltip();
+        }
+      });
+      description.addEventListener("focus", () => {
+        if (description.matches(":focus-visible")) showDescriptionTooltip(description);
+      });
+      description.addEventListener("blur", () => {
+        if (tooltipAnchor === description) closeDescriptionTooltip();
+      });
+      description.addEventListener("click", () => {
+        if (tooltipAnchor === description) closeDescriptionTooltip();
+        else showDescriptionTooltip(description);
+      });
+    }
+
     function createSiteCard(site, options = {}) {
       const hiddenCard = options.hidden === true;
       const cardActions = core.siteActions(site);
@@ -642,6 +735,7 @@
       const description = document.createElement("p");
       description.className = "site-card-description";
       appendHighlightedText(description, site.description);
+      bindDescriptionTooltip(description);
       const meta = document.createElement("span");
       meta.className = "site-card-meta";
       if (!hiddenCard) {
@@ -812,6 +906,7 @@
     }
 
     function render() {
+      closeDescriptionTooltip();
       scrollRequestToken += 1;
       resetKeyboardSelection();
       updateViewNavigation();
@@ -830,6 +925,7 @@
       }
 
       gridRoot.appendChild(fragment);
+      refreshDescriptionTriggers();
       refreshContentReveals();
       updateEmptyState(sites.length);
       const showHistoryControls = state.view === "history";
@@ -846,6 +942,7 @@
 
     function renderHiddenSection(animatePrivateType = false) {
       if (!hiddenConfig || !hiddenSitesRoot) return;
+      closeDescriptionTooltip();
       const allSites = Array.isArray(hiddenConfig.sites) ? hiddenConfig.sites : [];
       const isPrivate = hiddenConfig.id === "private-collection";
       const privateTypes = privateTypeDefinitions();
@@ -865,6 +962,7 @@
       }
       hiddenSitesRoot.classList.toggle("is-grouped-private", groupPrivateSites);
       hiddenSitesRoot.replaceChildren(fragment);
+      refreshDescriptionTriggers();
       refreshContentReveals();
       if (hiddenEmpty) hiddenEmpty.hidden = sites.length > 0;
       if (hiddenCount) hiddenCount.textContent = String(allSites.length);
@@ -979,6 +1077,7 @@
 
     function exitHiddenSection() {
       if (!state.hidden) return;
+      closeDescriptionTooltip();
       state.hidden = false;
       state.terms = [];
       state.privateType = "all";
@@ -1074,6 +1173,7 @@
     function leaveHiddenSectionForNavigation() {
       cancelPendingHiddenUnlock();
       if (!state.hidden) return;
+      closeDescriptionTooltip();
       state.hidden = false;
       state.privateType = "all";
       hiddenTransitionToken += 1;
@@ -1207,6 +1307,38 @@
     document.addEventListener("touchend", clearPressedCardIcon, { passive: true });
     document.addEventListener("touchcancel", clearPressedCardIcon, { passive: true });
     window.addEventListener("blur", clearPressedCardIcon);
+    window.addEventListener("blur", closeDescriptionTooltip);
+    window.addEventListener("scroll", () => {
+      if (tooltipAnchor) {
+        if (document.activeElement === tooltipAnchor) positionDescriptionTooltip();
+        else closeDescriptionTooltip();
+      } else if (tooltipTimer) closeDescriptionTooltip();
+    }, { passive: true });
+    window.addEventListener("resize", () => {
+      closeDescriptionTooltip();
+      refreshDescriptionTriggers();
+    });
+    document.fonts?.ready.then(refreshDescriptionTriggers);
+    descriptionTooltip.addEventListener("pointerenter", (event) => {
+      if (event.pointerType !== "mouse") return;
+      window.clearTimeout(tooltipTimer);
+      tooltipTimer = 0;
+    });
+    descriptionTooltip.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "mouse" && event.relatedTarget !== tooltipAnchor &&
+          !tooltipAnchor?.contains(event.relatedTarget)) closeDescriptionTooltip();
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!tooltipAnchor?.contains(event.target) && !descriptionTooltip.contains(event.target)) {
+        closeDescriptionTooltip();
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || (!tooltipAnchor && !tooltipTimer)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeDescriptionTooltip();
+    }, true);
     hiddenExit?.addEventListener("click", exitHiddenSection);
     resetFilters?.addEventListener("click", () => {
       cancelPendingHiddenUnlock();
