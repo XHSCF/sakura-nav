@@ -29,6 +29,7 @@
   --control-bg: rgba(255, 255, 255, 0.94);
   --control-bg-hover: #f1f3f6;
   --header-bg: rgba(247, 248, 250, 0.97);
+  --header-glass: rgba(250, 250, 252, 0.48);
   --popup-bg: rgba(255, 255, 255, 0.9);
   --glass-control-bg: rgba(255, 255, 255, 0.86);
   --glass-control-bg-hover: rgba(255, 255, 255, 0.96);
@@ -97,6 +98,7 @@
   --control-bg: rgba(33, 36, 49, 0.94);
   --control-bg-hover: #292d38;
   --header-bg: rgba(15, 16, 21, 0.97);
+  --header-glass: rgba(15, 16, 21, 0.55);
   --popup-bg: rgba(35, 38, 48, 0.9);
   --glass-control-bg: rgba(38, 41, 52, 0.88);
   --glass-control-bg-hover: rgba(47, 51, 64, 0.96);
@@ -2532,11 +2534,22 @@ select {
   font-size: 12px;
 }
 
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .site-header {
-    background: var(--header-bg);
+    background: var(--header-glass);
+    -webkit-backdrop-filter: blur(20px) saturate(155%);
+    backdrop-filter: blur(20px) saturate(155%);
   }
 
+  @media (max-width: 768px) {
+    .site-header {
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
+      backdrop-filter: blur(16px) saturate(140%);
+    }
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .site-nav,
   .color-theme-panel {
     background: var(--popup-bg);
