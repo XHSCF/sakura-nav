@@ -2900,14 +2900,23 @@ select {
   box-shadow: 0 0 0 4px var(--spot), 0 6px 24px rgba(145,104,211,.14);
 }
 
+.sakura-home .site-card-link {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Use only the card's own overflow clip, including its continuous corners. */
 .sakura-home .site-card-link::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 420px;
+  height: 420px;
   pointer-events: none;
-  border-radius: inherit;
-  z-index: 0;
-  background: radial-gradient(190px circle at var(--spot-x) var(--spot-y), var(--spot), transparent);
+  z-index: -1;
+  background: var(--spot-texture, radial-gradient(closest-side, var(--spot), transparent));
+  transform: translate(calc(var(--spot-x, 0px) - 50%), calc(var(--spot-y, 0px) - 50%));
   opacity: 0;
 }
 
@@ -2929,7 +2938,10 @@ select {
   .site-card-action { transition: transform .14s ease, background-color .18s ease; }
   @media (hover: hover) and (pointer: fine) {
     .site-card-link::before { transition: opacity .22s ease; }
-    .sakura-home .site-card-link:hover::before { opacity: 1; }
+    .sakura-home .site-card-link:hover::before {
+      opacity: 1;
+      transition: opacity .18s ease, transform 65ms ease-out;
+    }
   }
 }
 
