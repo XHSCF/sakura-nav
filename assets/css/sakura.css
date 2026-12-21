@@ -2483,8 +2483,8 @@ select {
   pointer-events: none;
   transform: translate3d(var(--segmented-indicator-x, 0px), 0, 0);
   transition:
-    width 240ms cubic-bezier(0.22, 0.72, 0.22, 1),
-    transform 240ms cubic-bezier(0.22, 0.72, 0.22, 1),
+    width 240ms cubic-bezier(0.2, 0.8, 0.25, 1),
+    transform 240ms cubic-bezier(0.2, 0.8, 0.25, 1),
     opacity 120ms ease;
 }
 
@@ -2811,6 +2811,136 @@ select {
   .segmented-indicator {
     background: var(--category-selected-bg-fallback);
   }
+}
+
+.sakura-home {
+  position: relative;
+  isolation: isolate;
+  --blossom: #c73979;
+  --iris: #8354d6;
+  --mist: rgba(255,255,255,.68);
+  --silk-opacity: .85;
+  --spot: rgba(243,144,191,.18);
+}
+
+[data-theme="dark"] .sakura-home {
+  --blossom: #ffa2c9;
+  --iris: #baafff;
+  --mist: rgba(35,34,46,.73);
+  --silk-opacity: .24;
+  --spot: rgba(255,169,210,.13);
+}
+
+.sakura-home::before,
+.sakura-home::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 680px;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.sakura-home::before {
+  background: linear-gradient(transparent 46%, var(--bg)),
+    radial-gradient(ellipse 52% 64% at 16% 28%, #ffd8e7, transparent),
+    radial-gradient(ellipse 48% 60% at 85% 37%, #dfdafe, transparent),
+    radial-gradient(ellipse 38% 52% at 57% 14%, #ffeedf, transparent);
+}
+
+[data-theme="dark"] .sakura-home::before {
+  background: linear-gradient(transparent 46%, var(--bg)),
+    radial-gradient(ellipse 52% 64% at 16% 28%, #49243c, transparent),
+    radial-gradient(ellipse 48% 60% at 85% 37%, #2d2856, transparent),
+    radial-gradient(ellipse 38% 52% at 57% 14%, #282037, transparent);
+}
+
+.sakura-home::after {
+  top: 48px;
+  height: 500px;
+  opacity: var(--silk-opacity);
+  background: url("../images/sakura-silk.svg") center / 100% 100% no-repeat;
+  -webkit-mask-image: linear-gradient(transparent, black 15%, black 61%, transparent);
+  mask-image: linear-gradient(transparent, black 15%, black 61%, transparent);
+}
+
+.sakura-home .hero h1 {
+  line-height: 1.24;
+  letter-spacing: -.035em;
+}
+
+.hero .eyebrow { color: var(--blossom); }
+.hero-description { text-wrap: balance; }
+.hero-description span { white-space: nowrap; }
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  @media (forced-colors: none) {
+    .hero h1 span {
+      background-image: linear-gradient(110deg, var(--blossom), var(--iris) 32%, var(--primary-strong) 50%, var(--iris) 68%, var(--blossom));
+      background-size: 220% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not all and (prefers-reduced-transparency: reduce) {
+    .hero .search-input {
+      background: var(--mist);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+    }
+  }
+}
+
+.hero .search-input:focus {
+  border-color: var(--iris);
+  box-shadow: 0 0 0 4px var(--spot), 0 6px 24px rgba(145,104,211,.14);
+}
+
+.sakura-home .site-card-link::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 0;
+  background: radial-gradient(190px circle at var(--spot-x) var(--spot-y), var(--spot), transparent);
+  opacity: 0;
+}
+
+@keyframes silk-breeze {
+  from { transform: translateY(-5px) scaleY(.96); }
+  to { transform: translateY(12px) scaleY(1.08); }
+}
+@keyframes inspiration { to { background-position: 100% 50%; } }
+@keyframes sakura-light { to { opacity: .72; } }
+@keyframes sakura-enter { from { opacity: 0; transform: translateY(6px); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sakura-home::before { animation: sakura-light 10s ease-in-out 2 alternate; }
+  .sakura-home::after { animation: silk-breeze 10s ease-in-out 2 alternate; }
+  .hero h1 span { animation: inspiration 5s ease-in-out 4 alternate; }
+  .hero-copy, .hidden-world-header { animation: sakura-enter .36s ease-out; }
+  .hero .search-input { transition: box-shadow .2s ease, border-color .2s ease; }
+  .site-card-action:not(.is-disabled):active { transform: scale(.97); }
+  .site-card-action { transition: transform .14s ease, background-color .18s ease; }
+  @media (hover: hover) and (pointer: fine) {
+    .site-card-link::before { transition: opacity .22s ease; }
+    .sakura-home .site-card-link:hover::before { opacity: 1; }
+  }
+}
+
+@media (max-width: 768px) {
+  .sakura-home::before { height: 490px; }
+  .sakura-home::after { height: 300px; background-size: max(100%, 650px) 100%; }
+  .sakura-home .hero { padding: 34px 0 10px; }
+  .sakura-home .hero h1 { font-size: clamp(27px, 8.6vw, 42px); }
+  .hero .eyebrow { margin-bottom: 10px; }
+  .hero .search-wrap { margin-top: 20px; }
+  .site-card .site-card-action { min-height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

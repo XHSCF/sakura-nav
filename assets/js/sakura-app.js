@@ -276,9 +276,40 @@
     });
   }
 
+  function setupCardSpotlight() {
+    const enabled = window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+    let frame = 0;
+    let card;
+    let x, y;
+    function updateSpot(event) {
+      if (event.pointerType !== "mouse") return;
+      card = event.target.closest(".site-card-link");
+      if (!card) return;
+      x = event.clientX;
+      y = event.clientY;
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const target = card;
+        card = null;
+        if (!target?.isConnected) return;
+        const rect = target.getBoundingClientRect();
+        target.style.setProperty("--spot-x", `${Math.round(x - rect.left)}px`);
+        target.style.setProperty("--spot-y", `${Math.round(y - rect.top)}px`);
+      });
+    }
+    function syncSpotlight() {
+      if (enabled.matches) document.addEventListener("pointermove", updateSpot, { passive: true });
+      else document.removeEventListener("pointermove", updateSpot);
+    }
+    enabled.addEventListener?.("change", syncSpotlight);
+    syncSpotlight();
+  }
+
   async function setupHome() {
     const gridRoot = document.querySelector("[data-site-groups]");
     if (!gridRoot) return true;
+    setupCardSpotlight();
     const data = window.SAKURA_DATA;
     if (!data) return false;
 
