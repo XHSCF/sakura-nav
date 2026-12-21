@@ -2351,10 +2351,11 @@ select {
 
   .site-grid {
     grid-template-columns: 1fr;
+    gap: 12px;
   }
 
   .site-card-link {
-    min-height: 136px;
+    min-height: 112px;
     align-items: center;
     gap: 10px;
     padding: 12px;
