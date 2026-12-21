@@ -576,12 +576,13 @@
       }
     }
 
+    // Allow one row for the reveal offset and mobile browser toolbar changes.
+    const revealAhead = 160;
+
     function isContentTargetInitiallyVisible(target) {
       const rect = target.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return false;
-      const viewportBottom = window.innerHeight * 0.96;
-      const visibleHeight = Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, 0);
-      return visibleHeight >= rect.height * 0.08;
+      return rect.bottom > 0 && rect.top < window.innerHeight + revealAhead;
     }
 
     function refreshContentReveals() {
@@ -606,7 +607,7 @@
           observer.unobserve(target);
           window.requestAnimationFrame(() => revealContentTarget(target));
         });
-      }, { threshold: 0.08, rootMargin: "0px 0px -4% 0px" });
+      }, { rootMargin: `0px 0px ${revealAhead}px 0px` });
       observedTargets.forEach((target) => contentRevealObserver.observe(target));
     }
 
