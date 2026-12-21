@@ -2820,7 +2820,7 @@ select {
   --iris: #8354d6;
   --mist: rgba(255,255,255,.68);
   --silk-opacity: .85;
-  --spot: rgba(243,144,191,.18);
+  --search-halo: rgba(243,144,191,.18);
 }
 
 [data-theme="dark"] .sakura-home {
@@ -2828,7 +2828,7 @@ select {
   --iris: #baafff;
   --mist: rgba(35,34,46,.73);
   --silk-opacity: .24;
-  --spot: rgba(255,169,210,.13);
+  --search-halo: rgba(255,169,210,.13);
 }
 
 .sakura-home::before,
@@ -2897,27 +2897,7 @@ select {
 
 .hero .search-input:focus {
   border-color: var(--iris);
-  box-shadow: 0 0 0 4px var(--spot), 0 6px 24px rgba(145,104,211,.14);
-}
-
-.sakura-home .site-card-link {
-  position: relative;
-  isolation: isolate;
-}
-
-/* Use only the card's own overflow clip, including its continuous corners. */
-.sakura-home .site-card-link::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 420px;
-  height: 420px;
-  pointer-events: none;
-  z-index: -1;
-  background: var(--spot-texture, radial-gradient(closest-side, var(--spot), transparent));
-  transform: translate(calc(var(--spot-x, 0px) - 50%), calc(var(--spot-y, 0px) - 50%));
-  opacity: 0;
+  box-shadow: 0 0 0 4px var(--search-halo), 0 6px 24px rgba(145,104,211,.14);
 }
 
 @keyframes silk-breeze {
@@ -2936,13 +2916,6 @@ select {
   .hero .search-input { transition: box-shadow .2s ease, border-color .2s ease; }
   .site-card-action:not(.is-disabled):active { transform: scale(.97); }
   .site-card-action { transition: transform .14s ease, background-color .18s ease; }
-  @media (hover: hover) and (pointer: fine) {
-    .site-card-link::before { transition: opacity .22s ease; }
-    .sakura-home .site-card-link:hover::before {
-      opacity: 1;
-      transition: opacity .18s ease, transform 65ms ease-out;
-    }
-  }
 }
 
 @media (max-width: 768px) {

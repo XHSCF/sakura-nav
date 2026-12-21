@@ -276,70 +276,9 @@
     });
   }
 
-  // Quantize alpha with a fixed spatial dither so dark gradients don't form rings.
-  function createSpotlightTexture() {
-    const canvas = document.createElement("canvas");
-    const radius = 210;
-    canvas.width = canvas.height = radius * 2;
-    const context = canvas.getContext("2d");
-    if (!context) return "";
-    const image = context.createImageData(canvas.width, canvas.height);
-    for (let y = 0; y < canvas.height; y++) {
-      for (let x = 0; x < canvas.width; x++) {
-        const distance = ((x - radius) ** 2 + (y - radius) ** 2) / radius ** 2;
-        if (distance >= 1) continue;
-        const offset = (y * canvas.width + x) * 4;
-        const alpha = 28 * (1 - distance) ** 3;
-        image.data[offset] = 255;
-        image.data[offset + 1] = 165;
-        image.data[offset + 2] = 204;
-        image.data[offset + 3] = Math.floor(alpha + Math.random());
-      }
-    }
-    context.putImageData(image, 0, 0);
-    return canvas.toDataURL();
-  }
-
-  function setupCardSpotlight() {
-    const enabled = window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-    let frame = 0;
-    let card;
-    let x, y;
-    let textureReady = false;
-    function updateSpot(event) {
-      if (event.pointerType !== "mouse") return;
-      card = event.target.closest(".site-card-link");
-      if (!card) return;
-      x = event.clientX;
-      y = event.clientY;
-      if (frame) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        const target = card;
-        card = null;
-        if (!target?.isConnected) return;
-        if (!textureReady) {
-          const texture = createSpotlightTexture();
-          if (texture) root.style.setProperty("--spot-texture", `url("${texture}")`);
-          textureReady = true;
-        }
-        const rect = target.getBoundingClientRect();
-        target.style.setProperty("--spot-x", `${x - rect.left - target.clientLeft}px`);
-        target.style.setProperty("--spot-y", `${y - rect.top - target.clientTop}px`);
-      });
-    }
-    function syncSpotlight() {
-      if (enabled.matches) document.addEventListener("pointermove", updateSpot, { passive: true });
-      else document.removeEventListener("pointermove", updateSpot);
-    }
-    enabled.addEventListener?.("change", syncSpotlight);
-    syncSpotlight();
-  }
-
   async function setupHome() {
     const gridRoot = document.querySelector("[data-site-groups]");
     if (!gridRoot) return true;
-    setupCardSpotlight();
     const data = window.SAKURA_DATA;
     if (!data) return false;
 
