@@ -551,7 +551,8 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   const privateBackup = await module.default.fetch(request("/api/admin/export", { cookie }), env);
   assert.equal(privateBackup.status, 200);
   const privateBackupPayload = await privateBackup.json();
-  assert.equal(privateBackupPayload.version, 5);
+  assert.equal(privateBackupPayload.version, 6);
+  assert.doesNotMatch(JSON.stringify(privateBackupPayload), /passphrase|pbkdf2-sha256|MyPrivate收藏/i);
   assert.equal(privateBackupPayload.hiddenCollections.find((collection) => collection.id === "private-collection").privateTypes.find((item) => item.id === "app").name, "我的应用");
   assert.deepEqual(
     (({ privateType, appStoreRegion, privateStatus, lastVerifiedAt }) => ({ privateType, appStoreRegion, privateStatus, lastVerifiedAt }))(privateBackupPayload.sites.find((site) => site.id === privateSite.id)),
@@ -571,7 +572,31 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   assert.equal(duplicatePassphrase.status, 409);
   assert.equal((await duplicatePassphrase.json()).code, "DUPLICATE_PASSPHRASE");
 
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  const credentials = async () => (await env.DB.prepare("SELECT id, passphrase FROM hidden_collections ORDER BY id").all()).results;
+  const before = await credentials();
+  assert.ok(before.every(row => row.passphrase.startsWith("pbkdf2-sha256$")));
+  assert.doesNotMatch(JSON.stringify(latest), /MyPrivate收藏|pbkdf2-sha256/);
+  const auth = { cookie, csrf: login.csrf };
+  let revision = latest.revision;
+  const blankSave = await module.default.fetch(request("/api/admin/hidden-collections/private-collection", {
+    method: "PUT", ...auth, revision,
+    body: { ...latest.hiddenCollections.find(item => item.id === "private-collection"), passphrase: "" }
+  }), env);
+  assert.equal(blankSave.status, 200);
+  revision = (await blankSave.json()).revision;
+  assert.deepEqual(await credentials(), before);
+  for (const version of [5, 6]) {
+    const backup = { ...privateBackupPayload, version };
+    if (version === 5) backup.hiddenCollections = backup.hiddenCollections.map(item => ({ ...item, passphrase: "obsolete-" + item.id }));
+    const result = await module.default.fetch(request("/api/admin/import", { method: "POST", body: backup, ...auth, revision }), env);
+    assert.equal(result.status, 200);
+    revision = (await result.json()).revision;
+    assert.deepEqual(await credentials(), before);
+  }
+  const retained = await module.default.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: "MyPrivate收藏" } }), env);
+  assert.ok((await retained.json()).data.sites.some(site => site.id === privateSite.id));
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     const wrongUnlock = await module.default.fetch(request("/api/public/hidden", {
       method: "POST", body: { passphrase: `错误暗号-${attempt}` }, ip: "203.0.113.8"
     }), env);
@@ -582,6 +607,14 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   }), env);
   assert.equal(limitedUnlock.status, 429);
   assert.equal((await limitedUnlock.json()).code, "TOO_MANY_ATTEMPTS");
+  const unlock = (ip, passphrase) => module.default.fetch(request("/api/public/hidden", { method: "POST", ip, body: { passphrase } }), env);
+  assert.equal((await unlock("203.0.113.8", "开门")).status, 429);
+  assert.equal((await unlock("203.0.113.9", "开门")).status, 200);
+  await env.DB.prepare("UPDATE login_attempts SET window_started=window_started-901").run();
+  assert.equal((await unlock("203.0.113.8", "开门")).status, 200);
+  const results = await Promise.all(Array.from({ length: 8 }, () => unlock("203.0.113.8", "wrong")));
+  assert.equal(results.filter(r => r.status === 403).length, 5);
+  assert.equal(results.filter(r => r.status === 429).length, 3);
 });
 
 test("fifth-round history, maintenance, batch, click analytics and announcement flows are atomic", async () => {
@@ -600,7 +633,11 @@ test("fifth-round history, maintenance, batch, click analytics and announcement 
   const login = await loginResponse.json();
   const cookie = loginResponse.headers.get("Set-Cookie").split(";", 1)[0];
   const initial = (await (await module.default.fetch(request("/api/admin/data", { cookie }), env)).json()).data;
-  const originalPassphrase = initial.hiddenCollections.find((collection) => collection.id === "new-world").passphrase;
+  const storedCredential = async () => (await env.DB.prepare("SELECT passphrase FROM hidden_collections WHERE id='new-world'").first()).passphrase;
+  const originalPassphrase = await storedCredential();
+  assert.match(originalPassphrase, /^pbkdf2-sha256/);
+  assert.equal(initial.hiddenCollections.find(item => item.id === "new-world").hasPassphrase, true);
+  assert.ok(initial.hiddenCollections.every(item => !("passphrase" in item)));
   const batchSites = [
     {
       id: "batch-review", name: "批量待复查", description: "用于测试批量添加。", category: "tools",
@@ -675,9 +712,29 @@ test("fifth-round history, maintenance, batch, click analytics and announcement 
   }), env);
   assert.equal(restoreResponse.status, 200);
   const restoredAdmin = (await (await module.default.fetch(request("/api/admin/data", { cookie }), env)).json()).data;
-  assert.equal(restoredAdmin.hiddenCollections.find((collection) => collection.id === "new-world").passphrase, originalPassphrase);
+  assert.equal(await storedCredential(), originalPassphrase);
   assert.ok(!restoredAdmin.sites.some((site) => site.id === "batch-review"));
   assert.equal(restoredAdmin.announcement.enabled, false);
+});
+
+test("two legacy credentials migrate independently without changing cards or revision", async () => {
+  const { default: worker } = await workerPromise;
+  const DB = new TestD1Database();
+  await DB.prepare("UPDATE hidden_collections SET enabled=1, passphrase=id || '-sample'").run();
+  const read = async sql => (await DB.prepare(sql).all()).results;
+  const cards = await read("SELECT * FROM sites ORDER BY id");
+  const revision = await read("SELECT value FROM settings WHERE key='content_revision'");
+  await worker.scheduled({}, { DB }, {});
+  const hashes = await read("SELECT id, passphrase FROM hidden_collections ORDER BY id");
+  assert.equal(new Set(hashes.map(row => row.passphrase.split("$")[2])).size, 2);
+  for (const row of hashes) {
+    const response = await worker.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: row.id + "-sample" } }), { DB });
+    assert.equal((await response.json()).data.id, row.id);
+  }
+  assert.deepEqual(await read("SELECT * FROM sites ORDER BY id"), cards);
+  assert.deepEqual(await read("SELECT value FROM settings WHERE key='content_revision'"), revision);
+  assert.deepEqual(await read("SELECT key FROM settings WHERE key='hidden_passphrase'"), []);
+  assert.deepEqual(await read("SELECT id, passphrase FROM hidden_collections ORDER BY id"), hashes);
 });
 
 test("scheduled maintenance removes expired operational rows without touching recent records", async () => {

@@ -2,7 +2,7 @@ const SESSION_COOKIE = "sakura_admin_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 const LOGIN_WINDOW_SECONDS = 15 * 60;
 const LOGIN_MAX_ATTEMPTS = 5;
-const HIDDEN_UNLOCK_MAX_ATTEMPTS = 30;
+const HIDDEN_UNLOCK_MAX_ATTEMPTS = 5;
 const MAX_JSON_BYTES = 256 * 1024;
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ICON_PATTERN = /^fa-[a-z0-9-]+$/;
@@ -57,8 +57,35 @@ function cleanText(value) {
   return String(value ?? "").trim().replace(/\s+/g, " ");
 }
 
-function normalizeSecret(value) {
-  return cleanText(value);
+const HASH_ROUNDS = 100000;
+
+async function hashEntry(secret, salt = crypto.getRandomValues(new Uint8Array(16))) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(cleanText(secret)), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", iterations: HASH_ROUNDS, salt }, key, 256);
+  return ["pbkdf2-sha256", HASH_ROUNDS, bytesToBase64Url(salt), bytesToBase64Url(new Uint8Array(bits))].join("$");
+}
+
+async function matchesEntry(secret, stored) {
+  const match = /^pbkdf2-sha256\$100000\$([\w-]{22})\$[\w-]{43}$/.exec(stored);
+  return Boolean(match) && secureEqual(await hashEntry(secret, base64UrlToBytes(match[1])), stored);
+}
+
+// Legacy inputs are at most 64 characters. Never treat an encoded hash as a login.
+async function credentialCollections(env) {
+  const rows = await listHiddenCollections(env, { includePassphrase: true });
+  const legacy = rows.filter(row => row.passphrase && row.passphrase.length <= 64);
+  if (!legacy.length) return rows;
+  const updates = await Promise.all(legacy.map(async row =>
+    env.DB.prepare("UPDATE hidden_collections SET passphrase=? WHERE id=? AND passphrase=?")
+      .bind(await hashEntry(row.passphrase), row.id, row.passphrase)));
+  updates.push(env.DB.prepare("DELETE FROM settings WHERE key='hidden_passphrase'"));
+  await env.DB.batch(updates);
+  return listHiddenCollections(env, { includePassphrase: true });
+}
+
+function restoreCollection(env, collection) {
+  return env.DB.prepare("INSERT INTO hidden_collections(id, name, icon, eyebrow, passphrase, welcome, enabled, sort_order, private_type_config_json) VALUES (?, ?, ?, ?, '', ?, 0, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, icon=excluded.icon, eyebrow=excluded.eyebrow, welcome=excluded.welcome, enabled=CASE WHEN hidden_collections.passphrase<>'' THEN ? ELSE 0 END, sort_order=excluded.sort_order, private_type_config_json=excluded.private_type_config_json, updated_at=CURRENT_TIMESTAMP")
+    .bind(collection.id, collection.name, collection.icon, collection.eyebrow, collection.welcome, collection.sortOrder, JSON.stringify(collection.privateTypes), collection.enabled ? 1 : 0);
 }
 
 function bytesToBase64Url(bytes) {
@@ -590,7 +617,7 @@ function validateHiddenCollectionPayload(payload, { allowEmptyPassphrase = false
 }
 
 function safeHiddenCollection(collection) {
-  const { passphrase, createdAt, updatedAt, ...safe } = collection;
+  const { passphrase, hasPassphrase, createdAt, updatedAt, ...safe } = collection;
   return safe;
 }
 
@@ -835,6 +862,18 @@ async function loginKey(request) {
   return sha256Hex(`sakura-admin-login|${address}`);
 }
 
+// Reserve before hashing so parallel requests cannot bypass the limit.
+async function reserveUnlock(env, key) {
+  const now = Math.floor(Date.now() / 1000);
+  const result = await env.DB.prepare(`INSERT INTO login_attempts(key, attempts, window_started) VALUES (?, 1, ?)
+    ON CONFLICT(key) DO UPDATE SET
+      attempts=CASE WHEN window_started<=? THEN 1 ELSE attempts+1 END,
+      window_started=CASE WHEN window_started<=? THEN excluded.window_started ELSE window_started END
+    WHERE window_started<=? OR attempts<?`)
+    .bind(key, now, now - LOGIN_WINDOW_SECONDS, now - LOGIN_WINDOW_SECONDS, now - LOGIN_WINDOW_SECONDS, HIDDEN_UNLOCK_MAX_ATTEMPTS).run();
+  return result.meta.changes > 0;
+}
+
 async function checkLoginLimit(env, key, maximumAttempts = LOGIN_MAX_ATTEMPTS) {
   const now = Math.floor(Date.now() / 1000);
   const row = await env.DB.prepare("SELECT attempts, window_started FROM login_attempts WHERE key=?").bind(key).first();
@@ -875,7 +914,7 @@ async function adminData(env) {
   const [categories, sites, hiddenCollections, settings, auditResult] = await Promise.all([
     listCategories(env, true),
     listSites(env, { admin: true }),
-    listHiddenCollections(env, { includePassphrase: true }),
+    credentialCollections(env),
     readSettings(env),
     env.DB.prepare("SELECT id, action, entity_type, entity_id, details_json, created_at FROM audit_logs ORDER BY id DESC LIMIT 100").all()
   ]);
@@ -904,7 +943,7 @@ async function adminData(env) {
   return {
     categories,
     sites,
-    hiddenCollections,
+    hiddenCollections: hiddenCollections.map(({ passphrase, ...item }) => ({ ...item, hasPassphrase: Boolean(passphrase) })),
     announcement: announcementForAdmin(settings),
     revision,
     systemStatus: {
@@ -1069,13 +1108,19 @@ async function handleHiddenCollectionSettings(request, env, collectionId = "") {
   await requireAdmin(env, request, true);
   const payload = await readJson(request, 16 * 1024);
   const id = validateId(collectionId || payload?.id || "new-world", "隐藏收藏 ID");
-  const existing = await env.DB.prepare("SELECT id FROM hidden_collections WHERE id=?").bind(id).first();
+  const rows = await credentialCollections(env);
+  const existing = rows.find(item => item.id === id);
   if (!existing) throw new ApiError("没有找到这个隐藏收藏。", 404, "NOT_FOUND");
-  const collection = validateHiddenCollectionPayload(payload, { fixedId: id });
+  const collection = validateHiddenCollectionPayload(payload, { fixedId: id, allowEmptyPassphrase: Boolean(existing.passphrase) });
   if (collection.passphrase) {
-    const others = await listHiddenCollections(env, { includePassphrase: true });
-    const duplicate = others.find((item) => item.id !== id && item.passphrase && normalizeSecret(item.passphrase) === normalizeSecret(collection.passphrase));
-    if (duplicate) throw new ApiError(`入口暗号与“${duplicate.name}”重复，请使用不同暗号。`, 409, "DUPLICATE_PASSPHRASE");
+    for (const duplicate of rows) {
+      if (duplicate.id !== id && await matchesEntry(collection.passphrase, duplicate.passphrase)) {
+        throw new ApiError(`入口暗号与“${duplicate.name}”重复，请使用不同暗号。`, 409, "DUPLICATE_PASSPHRASE");
+      }
+    }
+    collection.passphrase = await hashEntry(collection.passphrase);
+  } else {
+    collection.passphrase = existing.passphrase;
   }
   const revision = await runContentMutation(request, env, [
     env.DB.prepare("UPDATE hidden_collections SET name=?, icon=?, eyebrow=?, passphrase=?, welcome=?, enabled=?, sort_order=?, private_type_config_json=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
@@ -1121,11 +1166,11 @@ async function handleReorder(request, env) {
 
 function backupFromAdminData(data) {
   return {
-    version: 5,
+    version: 6,
     exportedAt: new Date().toISOString(),
     categories: data.categories,
     sites: data.sites.map(({ createdAt, updatedAt, ...site }) => site),
-    hiddenCollections: data.hiddenCollections.map(({ createdAt, updatedAt, ...collection }) => collection),
+    hiddenCollections: data.hiddenCollections.map(safeHiddenCollection),
     announcement: data.announcement
   };
 }
@@ -1137,7 +1182,6 @@ function legacyHiddenCollections(hidden = {}) {
       name: hidden.name,
       icon: hidden.icon,
       eyebrow: "SECRET COLLECTION",
-      passphrase: hidden.passphrase,
       welcome: hidden.welcome,
       enabled: hidden.enabled !== false,
       sortOrder: 0
@@ -1158,7 +1202,7 @@ function legacyHiddenCollections(hidden = {}) {
 
 function validateHiddenCollectionsPayload(source, { snapshot = false } = {}) {
   if (!Array.isArray(source) || source.length < 1 || source.length > 10) throw new ApiError(snapshot ? "历史版本的隐藏收藏不正确。" : "备份中的隐藏收藏不正确。", snapshot ? 409 : 400, snapshot ? "INVALID_CONTENT_VERSION" : "INVALID_BACKUP");
-  const collections = source.map((item) => validateHiddenCollectionPayload(item, { allowEmptyPassphrase: snapshot }));
+  const collections = source.map((item) => validateHiddenCollectionPayload({ ...item, passphrase: "" }, { allowEmptyPassphrase: true }));
   if (new Set(collections.map((item) => item.id)).size !== collections.length
     || new Set(collections.map((item) => item.name.toLocaleLowerCase("zh-CN"))).size !== collections.length) {
     throw new ApiError(snapshot ? "历史版本包含重复隐藏收藏。" : "备份中存在重复的隐藏收藏。", snapshot ? 409 : 400, snapshot ? "INVALID_CONTENT_VERSION" : "INVALID_BACKUP");
@@ -1167,15 +1211,13 @@ function validateHiddenCollectionsPayload(source, { snapshot = false } = {}) {
   if (collections.length !== supportedIds.size || collections.some((item) => !supportedIds.has(item.id))) {
     throw new ApiError(snapshot ? "历史版本的隐藏收藏结构不受支持。" : "备份必须包含新世界和私人收藏。", snapshot ? 409 : 400, snapshot ? "INVALID_CONTENT_VERSION" : "INVALID_BACKUP");
   }
-  const enabledSecrets = collections.filter((item) => item.enabled).map((item) => normalizeSecret(item.passphrase));
-  if (!snapshot && new Set(enabledSecrets).size !== enabledSecrets.length) throw new ApiError("不同隐藏收藏必须使用不同入口暗号。", 409, "DUPLICATE_PASSPHRASE");
   return collections;
 }
 
 async function handleImport(request, env) {
   await requireAdmin(env, request, true);
   const payload = await readJson(request, 1024 * 1024);
-  if (![1, 2, 3, 4, 5].includes(payload?.version) || !Array.isArray(payload.categories) || !Array.isArray(payload.sites)) throw new ApiError("备份文件格式不正确。 ");
+  if (![1, 2, 3, 4, 5, 6].includes(payload?.version) || !Array.isArray(payload.categories) || !Array.isArray(payload.sites)) throw new ApiError("备份文件格式不正确。 ");
   if (payload.categories.length > MAX_CATEGORY_COUNT || payload.sites.length > MAX_SITE_COUNT) throw new ApiError("备份中的数据量超过限制。 ");
   const categories = payload.categories.map(validateCategoryPayload);
   const categoryIds = new Set(categories.map((category) => category.id));
@@ -1200,9 +1242,7 @@ async function handleImport(request, env) {
   const statements = [
     env.DB.prepare("DELETE FROM sites"),
     env.DB.prepare("DELETE FROM categories"),
-    env.DB.prepare("DELETE FROM hidden_collections"),
-    ...hiddenCollections.map((collection) => env.DB.prepare("INSERT INTO hidden_collections(id, name, icon, eyebrow, passphrase, welcome, enabled, sort_order, private_type_config_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(collection.id, collection.name, collection.icon, collection.eyebrow, collection.passphrase, collection.welcome, collection.enabled ? 1 : 0, collection.sortOrder, JSON.stringify(collection.privateTypes))),
+    ...hiddenCollections.map(collection => restoreCollection(env, collection)),
     ...categories.map((category) => env.DB.prepare("INSERT INTO categories(id, name, icon, sort_order, is_visible) VALUES (?, ?, ?, ?, ?)").bind(category.id, category.name, category.icon, category.sortOrder, category.isVisible ? 1 : 0)),
     ...sites.map((site) => siteStatement(env, site)),
     ...Object.entries(announcementSettings).map(([key, value]) => env.DB.prepare("INSERT INTO settings(key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(key, value)),
@@ -1225,7 +1265,7 @@ function validateVersionSnapshot(snapshot) {
     || new Set(categories.map((category) => category.name.toLocaleLowerCase("zh-CN"))).size !== categories.length) {
     throw new ApiError("历史版本包含重复分类。", 409, "INVALID_CONTENT_VERSION");
   }
-  const hiddenCollections = validateHiddenCollectionsPayload(snapshot.version >= 2 ? snapshot.hiddenCollections : legacyHiddenCollections(snapshot.hiddenSection || {}).map(({ passphrase, ...collection }) => collection), { snapshot: true });
+  const hiddenCollections = validateHiddenCollectionsPayload(snapshot.version >= 2 ? snapshot.hiddenCollections : legacyHiddenCollections(snapshot.hiddenSection || {}), { snapshot: true });
   const hiddenCollectionIds = new Set(hiddenCollections.map((collection) => collection.id));
   const sites = snapshot.sites.map((site) => validateSitePayload(site, categoryIds, hiddenCollectionIds));
   const names = sites.map((site) => site.name.toLocaleLowerCase("zh-CN"));
@@ -1275,8 +1315,7 @@ async function handleContentVersions(request, env, pathname) {
     const statements = [
       env.DB.prepare("DELETE FROM sites"),
       env.DB.prepare("DELETE FROM categories"),
-      ...restored.hiddenCollections.map((collection) => env.DB.prepare("INSERT INTO hidden_collections(id, name, icon, eyebrow, passphrase, welcome, enabled, sort_order, private_type_config_json) VALUES (?, ?, ?, ?, '', ?, 0, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, icon=excluded.icon, eyebrow=excluded.eyebrow, welcome=excluded.welcome, enabled=CASE WHEN hidden_collections.passphrase<>'' THEN ? ELSE 0 END, sort_order=excluded.sort_order, private_type_config_json=excluded.private_type_config_json, updated_at=CURRENT_TIMESTAMP")
-        .bind(collection.id, collection.name, collection.icon, collection.eyebrow, collection.welcome, collection.sortOrder, JSON.stringify(collection.privateTypes), collection.enabled ? 1 : 0)),
+      ...restored.hiddenCollections.map(collection => restoreCollection(env, collection)),
       ...restored.categories.map((category) => env.DB.prepare("INSERT INTO categories(id, name, icon, sort_order, is_visible) VALUES (?, ?, ?, ?, ?)").bind(category.id, category.name, category.icon, category.sortOrder, category.isVisible ? 1 : 0)),
       ...restored.sites.map((site) => siteStatement(env, site)),
       ...Object.entries(announcementSettings).map(([key, value]) => env.DB.prepare("INSERT INTO settings(key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(key, value)),
@@ -1318,18 +1357,16 @@ async function handlePublic(request, env, pathname, ctx) {
     requireSameOrigin(request, true);
     const address = request.headers.get("CF-Connecting-IP") || "local";
     const unlockKey = await sha256Hex(`sakura-hidden-unlock|${address}`);
-    if (await checkLoginLimit(env, unlockKey, HIDDEN_UNLOCK_MAX_ATTEMPTS)) return errorResponse("尝试次数过多，请 15 分钟后再试。", 429, "TOO_MANY_ATTEMPTS");
+    if (!(await reserveUnlock(env, unlockKey))) return errorResponse("尝试次数过多，请 15 分钟后再试。", 429, "TOO_MANY_ATTEMPTS");
     const payload = await readJson(request, 2048);
     const passphrase = cleanText(payload?.passphrase);
     if (!passphrase || passphrase.length > 64) {
-      await recordLoginFailure(env, unlockKey);
       return errorResponse("入口暗号不正确。", 403, "INVALID_PASSPHRASE");
     }
-    const collections = (await listHiddenCollections(env, { includePassphrase: true })).filter((collection) => collection.enabled && collection.passphrase);
-    const comparisons = await Promise.all(collections.map((collection) => secureEqual(normalizeSecret(passphrase), normalizeSecret(collection.passphrase))));
+    const collections = (await credentialCollections(env)).filter((collection) => collection.enabled && collection.passphrase);
+    const comparisons = await Promise.all(collections.map((collection) => matchesEntry(passphrase, collection.passphrase)));
     const collection = collections[comparisons.findIndex(Boolean)];
     if (!collection) {
-      await recordLoginFailure(env, unlockKey);
       return errorResponse("入口口令不正确。", 403, "INVALID_PASSPHRASE");
     }
     await env.DB.prepare("DELETE FROM login_attempts WHERE key=?").bind(unlockKey).run();
@@ -1436,7 +1473,11 @@ export default {
     }
   },
   async scheduled(_controller, env, ctx) {
-    const task = deleteExpiredOperationalData(env).catch((error) => {
+    const task = Promise.all([
+      deleteExpiredOperationalData(env),
+      credentialCollections(env),
+      env.DB.prepare("DELETE FROM settings WHERE key='hidden_passphrase'").run()
+    ]).catch((error) => {
       console.error(JSON.stringify({ message: "operational data cleanup failed", error: error instanceof Error ? error.message : String(error) }));
     });
     if (typeof ctx?.waitUntil === "function") ctx.waitUntil(task);

@@ -316,7 +316,7 @@
     draft.hiddenCollections = hiddenSettingsForms.filter((form) => isFormDirty(form)).map((form) => ({
       id: form.dataset.collectionId,
       values: formDraftValues(form),
-      passphraseOmitted: formFieldChanged(form, "passphrase")
+      passphraseOmitted: formFieldChanged(form, "passphrase") || formFieldChanged(form, "passphraseConfirm")
     }));
     if (isFormDirty(announcementForm)) draft.announcement = { values: formDraftValues(announcementForm) };
     if (!draft.site && !draft.category && !draft.batch && !draft.hiddenCollections.length && !draft.announcement) return false;
@@ -350,7 +350,10 @@
       const form = hiddenSettingsForms.find((candidate) => candidate.dataset.collectionId === item.id);
       if (!form || !item.values) return;
       applyFormDraft(form, item.values);
-      if (item.passphraseOmitted) form.elements.passphrase.value = "";
+      if (item.passphraseOmitted) {
+        form.elements.passphrase.value = "";
+        form.elements.passphraseConfirm.value = "";
+      }
       updatePrivateTypePreviews(form);
       updateUnsavedIndicator(form);
       restored = true;
@@ -541,6 +544,9 @@
   }
 
   function showLogin(message = "", tone = "error") {
+    hiddenSettingsForms.forEach(form => {
+      form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
+    });
     trackedForms.forEach((form) => setFormBaseline(form));
     [siteDialog, categoryDialog, confirmDialog].forEach((dialog) => {
       if (dialog?.open) {
@@ -1076,7 +1082,10 @@
       form.elements.name.value = settings.name || "";
       form.elements.icon.value = settings.icon || (form.dataset.collectionId === "private-collection" ? "fa-lock" : "fa-door-open");
       form.elements.eyebrow.value = settings.eyebrow || (form.dataset.collectionId === "private-collection" ? "PRIVATE COLLECTION" : "SECRET COLLECTION");
-      form.elements.passphrase.value = settings.passphrase || "";
+      form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
+      form.querySelector("[data-passphrase-status]").textContent = settings.hasPassphrase
+        ? "已设置，留空保留原口令。修改时请填写两次。"
+        : "未设置，启用前请填写两次独立口令。";
       form.elements.welcome.value = settings.welcome || "";
       form.elements.enabled.checked = settings.enabled === true;
       if (form.dataset.collectionId === "private-collection") {
@@ -1564,6 +1573,11 @@
     const form = event.currentTarget;
     const collectionId = form.dataset.collectionId;
     const existing = hiddenCollectionById(collectionId);
+    const next = form.elements.passphrase.value;
+    if (next !== form.elements.passphraseConfirm.value) return showToast("两次输入的新口令不一致。", true);
+    if (!next.trim() && (next || (form.elements.enabled.checked && !existing?.hasPassphrase))) {
+      return showToast("请填写有效口令。", true);
+    }
     setFormBusy(form, true);
     try {
       await api(`/api/admin/hidden-collections/${encodeURIComponent(collectionId)}`, { method: "PUT", body: {
@@ -1577,6 +1591,7 @@
         enabled: form.elements.enabled.checked,
         sortOrder: existing?.sortOrder || 0
       } });
+      form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
       await loadData();
       showToast(`${existing?.name || "隐藏收藏"}设置已保存。`);
     } catch (error) { if (!(await handleContentConflict(error, `settings:${collectionId}`))) showToast(error.message, true); }
@@ -1645,7 +1660,7 @@
     if (file.size > 1024 * 1024) { showToast("备份文件不能超过 1 MB。", true); return; }
     let backup;
     try { backup = JSON.parse(await file.text()); } catch (_) { showToast("选择的文件不是有效 JSON。", true); return; }
-    if (!(await confirmAction("导入备份", "系统会先下载当前数据备份，再替换全部分类、卡片、隐藏收藏设置和备份内的公告。确定继续吗？"))) return;
+    if (!(await confirmAction("导入备份", "系统会先下载当前数据备份，再替换全部分类、卡片、隐藏收藏设置和备份内的公告。保留当前口令，忽略旧备份中的口令。确定继续吗？"))) return;
     if (!(await exportBackup("导入前的当前数据已自动备份。"))) {
       showToast("当前数据未能备份，已取消导入。", true);
       return;

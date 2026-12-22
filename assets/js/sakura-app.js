@@ -1138,10 +1138,39 @@
       entryStatus.textContent = "";
     });
 
+    const idleLimit = 15 * 60 * 1000;
+    let idleDeadline = 0;
+    let idleTimer;
+
+    function checkHiddenIdle() {
+      if (!state.hidden) return;
+      const remaining = idleDeadline - Date.now();
+      if (remaining <= 0) return exitHiddenSection();
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(checkHiddenIdle, remaining);
+    }
+
+    function recordHiddenActivity(event) {
+      if (!state.hidden || !event.isTrusted || document.hidden) return;
+      const now = Date.now();
+      if (now >= idleDeadline) return exitHiddenSection();
+      // The pending timer checks the updated deadline, even after tab suspension.
+      idleDeadline = now + idleLimit;
+    }
+
+    for (const type of ["pointerdown", "pointermove", "keydown", "wheel", "touchmove"]) {
+      document.addEventListener(type, recordHiddenActivity, { capture: true, passive: true });
+    }
+    document.addEventListener("visibilitychange", checkHiddenIdle);
+    window.addEventListener("pageshow", checkHiddenIdle);
+    window.addEventListener("focus", checkHiddenIdle);
+
     function enterHiddenSection() {
       if (!hiddenConfig || !hiddenPanel || state.hidden) return;
       normalScrollY = window.scrollY;
       state.hidden = true;
+      idleDeadline = Date.now() + idleLimit;
+      checkHiddenIdle();
       state.terms = [];
       state.privateType = "all";
       hiddenTransitionToken += 1;
@@ -1257,6 +1286,8 @@
       for (const key of revealedContentKeys) {
         if (key.startsWith("card:hidden:") || key.startsWith("private-heading:")) revealedContentKeys.delete(key);
       }
+      window.clearTimeout(idleTimer);
+      idleDeadline = 0;
       state.hidden = false;
       state.terms = [];
       state.privateType = "all";
