@@ -2942,6 +2942,21 @@ select {
   .site-card .site-card-action { min-height: 40px; }
 }
 
+.compact-copy { display: none; }
+
+@media (max-width: 470px) {
+  .sakura-home .hero { padding: 16px 0 6px; }
+  .hero .eyebrow { margin-bottom: 5px; }
+  .hero .search-wrap { margin-top: 12px; }
+  .hero .wide-copy,
+  .access-notice--compact .access-notice-item { display: none; }
+  .hero .compact-copy,
+  .access-notice--compact .compact-copy { display: block; }
+  .access-notice--compact .compact-copy { text-wrap: balance; }
+  .category-summary { margin: 4px auto 8px; }
+  .content-section .access-notice--compact { padding: 6px 10px; margin-bottom: 6px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

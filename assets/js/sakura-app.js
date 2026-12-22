@@ -530,17 +530,26 @@
       return true;
     }
 
+    const searchIndex = new Map();
     function filteredSites() {
+      const scores = new Map();
       const sites = data.sites.filter((site) => {
-        const category = categoryMap.get(site.category);
-        const matchesQuery = core.siteMatchesTerms(site, category ? category.name : "", state.terms);
-        const matchesCategory = state.category === "all" || site.category === state.category;
-        return matchesQuery && matchesCategory && matchesView(site);
+        if (state.category !== "all" && site.category !== state.category) return false;
+        if (!matchesView(site)) return false;
+        if (!state.terms.length) return true;
+        if (!searchIndex.has(site)) {
+          searchIndex.set(site, core.searchEntry(site, categoryMap.get(site.category)?.name || ""));
+        }
+        const score = core.searchScore(searchIndex.get(site), state.terms);
+        scores.set(site, score);
+        return score >= 0;
       });
 
       if (state.view === "history") {
         const order = new Map(recentVisits.map((entry, index) => [entry.id, index]));
         sites.sort((a, b) => order.get(a.id) - order.get(b.id));
+      } else if (state.terms.length) {
+        sites.sort((a, b) => scores.get(b) - scores.get(a));
       }
       return sites;
     }
@@ -611,8 +620,8 @@
       observedTargets.forEach((target) => contentRevealObserver.observe(target));
     }
 
-    function descriptionIsClipped(description) {
-      return description.clientHeight > 0 && (description.scrollHeight > description.clientHeight ||
+    function hasFullDescription(description) {
+      return description.clientHeight > 0 && (description.hasAttribute("data-full-text") || description.scrollHeight > description.clientHeight ||
         description.scrollWidth > description.clientWidth);
     }
 
@@ -621,8 +630,11 @@
       descriptionFrame = window.requestAnimationFrame(() => {
         descriptionFrame = 0;
         const cardsRoot = state.hidden ? hiddenSitesRoot : gridRoot;
-        cardsRoot?.querySelectorAll(".site-card-description").forEach((description) => {
-          if (descriptionIsClipped(description)) description.tabIndex = 0;
+        if (!cardsRoot) return;
+        const descriptions = Array.from(cardsRoot.querySelectorAll(".site-card-description"));
+        const triggers = descriptions.map(hasFullDescription);
+        descriptions.forEach((description, index) => {
+          if (triggers[index]) description.tabIndex = 0;
           else description.removeAttribute("tabindex");
         });
       });
@@ -643,7 +655,7 @@
       const inset = 8;
       const topEdge = Math.max(inset, siteHeader?.getBoundingClientRect().bottom || 0,
         state.hidden ? 0 : categoryShell?.getBoundingClientRect().bottom || 0);
-      if (rect.bottom <= topEdge || rect.top >= height || !descriptionIsClipped(tooltipAnchor)) {
+      if (rect.bottom <= topEdge || rect.top >= height || !hasFullDescription(tooltipAnchor)) {
         closeDescriptionTooltip();
         return;
       }
@@ -658,16 +670,16 @@
 
     function showDescriptionTooltip(description) {
       closeDescriptionTooltip();
-      if (!description.isConnected || !descriptionIsClipped(description)) return;
+      if (!description.isConnected || !hasFullDescription(description)) return;
       tooltipAnchor = description;
-      descriptionTooltip.textContent = description.textContent;
+      descriptionTooltip.textContent = description.dataset.fullText || description.textContent;
       descriptionTooltip.hidden = false;
       positionDescriptionTooltip();
     }
 
     function bindDescriptionTooltip(description) {
       description.addEventListener("pointerenter", (event) => {
-        if (event.pointerType !== "mouse" || !descriptionIsClipped(description)) return;
+        if (event.pointerType !== "mouse" || !hasFullDescription(description)) return;
         if (tooltipAnchor === description) {
           window.clearTimeout(tooltipTimer);
           tooltipTimer = 0;
@@ -735,7 +747,21 @@
       appendHighlightedText(title, site.name);
       const description = document.createElement("p");
       description.className = "site-card-description";
-      appendHighlightedText(description, site.description);
+      const summary = hiddenCard ? site.description : core.shortDescription(site.description);
+      const showMatch = summary !== site.description && state.terms.some((term) =>
+        core.normalize(site.description).includes(term) && !core.normalize(summary).includes(term));
+      if (!showMatch && summary !== site.description) {
+        description.dataset.fullText = site.description;
+        description.setAttribute("aria-label", site.description);
+        description.setAttribute("role", "button");
+        description.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          description.click();
+        });
+      }
+      appendHighlightedText(description, showMatch ? site.description : summary);
       bindDescriptionTooltip(description);
       const meta = document.createElement("span");
       meta.className = "site-card-meta";
@@ -919,10 +945,15 @@
       if (state.view === "history" && sites.length) {
         fragment.appendChild(createGroup({ id: "history", name: "最近访问", icon: "fa-history" }, sites));
       } else {
-        data.categories.forEach((category) => {
-          const categorySites = sites.filter((site) => site.category === category.id);
-          if (categorySites.length) fragment.appendChild(createGroup(category, categorySites));
-        });
+        const groups = new Map();
+        for (const site of sites) {
+          if (!groups.has(site.category)) groups.set(site.category, []);
+          groups.get(site.category).push(site);
+        }
+        const ids = state.terms.length ? groups.keys() : categoryMap.keys();
+        for (const id of ids) {
+          if (groups.has(id) && categoryMap.has(id)) fragment.appendChild(createGroup(categoryMap.get(id), groups.get(id)));
+        }
       }
 
       gridRoot.appendChild(fragment);

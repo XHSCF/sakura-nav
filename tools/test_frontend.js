@@ -9,6 +9,28 @@ const core = require("../assets/js/sakura-core.js");
 
 const repositoryRoot = path.resolve(__dirname, "..");
 
+test("public search ranks literal names above keywords and category aliases", () => {
+  const score = (name, keywords = []) => core.searchScore(
+    core.searchEntry({ name, category: "software", keywords }, "PC专区"), ["电脑"]);
+  assert.ok(score("电脑") > score("电脑工具"));
+  assert.ok(score("电脑工具") > score("应用", ["电脑"]));
+  assert.ok(score("应用", ["电脑"]) > score("应用"));
+  assert.ok(score("应用") > 0);
+  const entry = core.searchEntry({ name: "示例", category: "ios" }, "iOS专区");
+  assert.ok(core.searchScore(entry, core.queryTerms("iPhone 示例")) > 0);
+  assert.equal(core.searchScore(entry, core.queryTerms("iPhone 电脑")), -1);
+  assert.equal(core.searchScore(entry, ["iph"]), -1);
+  assert.equal(core.searchScore(entry, []), 0);
+});
+
+test("short copy keeps original text searchable and respects future edits", () => {
+  const description = "提供全球各地区 Apple、Google Play 等礼品卡购买及游戏充值服务。";
+  const entry = core.searchEntry({ name: "SEAGM", description }, "iOS专区");
+  assert.ok(core.searchScore(entry, ["google", "多区"]) > 0);
+  assert.ok(core.shortDescription(description).length < description.length);
+  assert.equal(core.shortDescription("新文案"), "新文案");
+});
+
 test("public pages use the current brand without exposing repository details", () => {
   const publicPages = ["index.html", "about/index.html", "404.html"];
 

@@ -1,0 +1,74 @@
+"""Compare the public backup with the published feed. Never writes to D1."""
+import argparse
+import json
+import re
+import subprocess
+from pathlib import Path
+
+TARGET = Path(__file__).resolve().parents[1] / "assets/js/sites-data.js"
+FEED = "https://skrto.top/api/public/data"
+CATEGORY = ("id", "name", "icon")
+SITE = ("id", "name", "url", "urlLabel", "secondaryUrl", "secondaryUrlLabel",
+        "description", "category", "keywords", "addedAt", "maintenanceStatus")
+
+
+def serialize(rows, fields, required):
+    seen = set()
+    lines = []
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("拒绝空列表")
+    for row in rows:
+        if not isinstance(row, dict) or row.keys() - set(fields) or not required <= row.keys():
+            raise ValueError("公开数据字段异常")
+        if not all(isinstance(v, str) and v.strip() for k, v in row.items() if k != "keywords"):
+            raise ValueError("字段必须为非空字符串")
+        if not re.fullmatch(r"[a-z0-9-]+", row["id"]) or row["id"] in seen:
+            raise ValueError("编号异常或重复")
+        seen.add(row["id"])
+        parts = []
+        for key in fields:
+            if key not in row or (key == "maintenanceStatus" and row[key] == "normal"):
+                continue
+            # The backup requires a keyword. The name is already searchable online.
+            raw = [row["name"]] if key == "keywords" and row[key] == [] else row[key]
+            value = json.dumps(raw, ensure_ascii=False).replace("<", "\\u003c")
+            parts.append(f"{key}: {value}")
+        lines.append("    { " + ", ".join(parts) + " }")
+    return ",\n".join(lines), seen
+
+
+def snapshot(payload):
+    if payload.get("ok") is not True:
+        raise ValueError("公开接口返回失败")
+    data = payload["data"]
+    categories, ids = serialize(data["categories"], CATEGORY, set(CATEGORY))
+    sites, _ = serialize(data["sites"], SITE, {"id", "name", "url", "description", "category", "keywords"})
+    for site in data["sites"]:
+        words = site["keywords"]
+        if site["category"] not in ids or not isinstance(words, list) or not all(
+                isinstance(word, str) and word.strip() for word in words):
+            raise ValueError("分类或关键词异常")
+        for key in ("url", "secondaryUrl"):
+            if key in site and not re.fullmatch(r"https?://[^\s]+", site[key]):
+                raise ValueError("链接格式异常")
+    return ("window.SAKURA_DATA = Object.freeze({\n  categories: [\n" + categories
+            + "\n  ],\n  sites: [\n" + sites + "\n  ]\n});\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--write", action="store_true", help="更新本地公开快照")
+    args = parser.parse_args()
+    payload = json.loads(subprocess.check_output(
+        ["curl", "-q", "-fsS", "--max-time", "15", FEED], timeout=20))
+    content = snapshot(payload)
+    if content == TARGET.read_text(encoding="utf-8"):
+        print("公开快照一致")
+    elif args.write:
+        TARGET.write_text(content, encoding="utf-8")
+    else:
+        raise SystemExit("公开快照有变化，请使用 --write 更新后检查 git diff")
+
+
+if __name__ == "__main__":
+    main()

@@ -78,12 +78,33 @@
     return siteActions(site).length === 2;
   }
 
-  function siteMatchesTerms(site, categoryName, terms) {
+  // Match the original copy exactly so an editor's next update always wins.
+  const shortDescriptions = new Map([
+    ["通往知识和文化的门户，每个人都可以使用。", "电子书与小说资源。"],
+    ["经过修改的 Twitter 应用，恢复了品牌形象，并进行了 BHTwitter 和其他提升用户体验的改进。", "经典外观与 BHTwitter 增强。"],
+    ["提供全球各地区 Apple、Google Play 等礼品卡购买及游戏充值服务。", "多区礼品卡与游戏充值。"],
+    ["基于真实开放数据的地址生成，覆盖多个国家和地区、IP 附近生成、地图预览等。", "多国地址生成与地图预览。"]
+  ]);
+
+  function shortDescription(text) {
+    return shortDescriptions.get(text) || text;
+  }
+
+  const categoryAliases = new Map([
+    ["movies", ["电影", "电视剧", "追剧", "影院", "视频"]],
+    ["anime", ["动画", "追番"]],
+    ["ios", ["苹果", "iphone", "ipad"]],
+    ["android", ["android", "安卓软件"]],
+    ["software", ["电脑", "windows", "win"]]
+  ]);
+
+  function searchEntry(site, categoryName) {
     const privateTypeNames = { app: "已购应用", website: "私人网站", resource: "备用资源", other: "未分类" };
     const appStoreRegionNames = { cn: "国区", us: "美区" };
     const searchable = normalize([
       site.name,
       site.description,
+      shortDescriptions.get(site.description),
       site.url,
       site.urlLabel,
       site.secondaryUrl,
@@ -96,7 +117,30 @@
       appStoreRegionNames[site.appStoreRegion],
       ...(Array.isArray(site.keywords) ? site.keywords : [])
     ].join(" "));
-    return terms.every((term) => searchable.includes(term));
+    return {
+      searchable,
+      name: normalize(site.name),
+      keywords: (Array.isArray(site.keywords) ? site.keywords : []).map(normalize),
+      aliases: categoryAliases.get(site.category) || []
+    };
+  }
+
+  function searchScore(entry, terms) {
+    let score = 0;
+    for (const term of terms) {
+      if (entry.name === term) score += 10;
+      else if (entry.name.startsWith(term)) score += 6;
+      else if (entry.name.includes(term)) score += 4;
+      else if (entry.keywords.includes(term)) score += 3;
+      else if (entry.searchable.includes(term)) score += 2;
+      else if (entry.aliases.includes(term)) score += 1;
+      else return -1;
+    }
+    return score;
+  }
+
+  function siteMatchesTerms(site, categoryName, terms) {
+    return searchScore(searchEntry(site, categoryName), terms) >= 0;
   }
 
   function highlightSegments(value, terms) {
@@ -163,6 +207,9 @@
     cleanRecentVisits,
     siteActions,
     hasDualLinks,
+    shortDescription,
+    searchEntry,
+    searchScore,
     siteMatchesTerms,
     highlightSegments,
     isNewSite,
