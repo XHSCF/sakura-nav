@@ -340,9 +340,9 @@
     let segmentedIndicatorFrame = 0;
     let selectedCardIndex = -1;
     let utilityResetTimer = 0;
-    let hiddenUnlockToken = 0;
     let hiddenUnlockTimer = 0;
-    let automaticUnlockValue = "";
+    let pendingUnlock = null;
+    let rejectedInput = false;
     let contentRevealObserver = null;
     let pressedCardBody = null;
     const revealedContentKeys = new Set();
@@ -577,6 +577,7 @@
     }
 
     function revealContentTarget(target, immediate = false) {
+      if (!target.isConnected) return;
       revealedContentKeys.add(target.dataset.contentRevealKey);
       if (immediate) target.classList.add("is-content-reveal-immediate");
       target.classList.add("is-content-revealed");
@@ -1003,8 +1004,13 @@
       if (hiddenEyebrow) hiddenEyebrow.textContent = hiddenConfig.eyebrow || "SECRET COLLECTION";
       if (hiddenExitLabel) hiddenExitLabel.textContent = `退出${hiddenConfig.name}`;
       if (hiddenNotice) hiddenNotice.hidden = isPrivate;
-      if (hiddenEmptyTitle) hiddenEmptyTitle.textContent = allSites.length && isPrivate ? "没有找到匹配的私人收藏" : `${hiddenConfig.name}暂时还是空的`;
-      if (hiddenEmptyMessage) hiddenEmptyMessage.textContent = allSites.length && isPrivate ? "试试更短的关键词，或切换到“全部”类型。" : "以后加入的内容会显示在这里。";
+      const emptyType = isPrivate && allSites.length > 0;
+      if (hiddenEmptyTitle) hiddenEmptyTitle.textContent = emptyType
+        ? "该分类暂时没有收藏"
+        : isPrivate ? "暂时还没有个人收藏" : "暂时还没有隐藏资源";
+      if (hiddenEmptyMessage) hiddenEmptyMessage.textContent = emptyType
+        ? "添加收藏后会在这里显示。"
+        : isPrivate ? "添加的收藏会在这里显示。" : "添加的资源会在这里显示。";
       if (privateTools) {
         privateTools.hidden = !isPrivate;
         privateTools.setAttribute("aria-hidden", String(!isPrivate));
@@ -1028,50 +1034,63 @@
       if (hiddenTitleIcon) hiddenTitleIcon.className = `fas ${hiddenConfig.icon || "fa-door-open"}`;
     }
 
+    // Match the server's whitespace and length rules without persisting the input.
+    function unlockCandidate(value) {
+      const candidate = value.trim().replace(/\s+/g, " ");
+      return candidate.length <= 64 ? candidate : "";
+    }
+
     async function unlockHiddenSection(value) {
-      const token = ++hiddenUnlockToken;
-      if (!String(value || "").trim() || state.hidden) return false;
+      window.clearTimeout(hiddenUnlockTimer);
+      const candidate = unlockCandidate(value);
+      if (!candidate || state.hidden || pendingUnlock || rejectedInput) return;
+      const controller = new AbortController();
+      pendingUnlock = controller;
       try {
         const response = await fetch("./api/public/hidden", {
           method: "POST",
           credentials: "same-origin",
+          signal: controller.signal,
           headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ passphrase: value })
+          body: JSON.stringify({ passphrase: candidate })
         });
         const payload = await response.json();
-        if (response.status === 403) return false;
-        if (response.status === 429) {
-          if (token === hiddenUnlockToken) announceUtility(payload?.error || "尝试次数过多，请稍后再试");
-          return false;
+        if (controller.signal.aborted || search.value !== value) return;
+        if (response.status === 403) {
+          rejectedInput = true;
+          return;
         }
-        if (!response.ok || !Array.isArray(payload?.data?.sites) || token !== hiddenUnlockToken) {
-          if (token === hiddenUnlockToken) announceUtility("隐藏收藏暂时无法打开，请稍后重试");
-          return false;
+        if (response.status === 429) {
+          announceUtility(payload?.error || "尝试次数过多，请稍后再试");
+          return;
+        }
+        if (!response.ok || !Array.isArray(payload?.data?.sites)) {
+          announceUtility("隐藏收藏暂时无法打开，请稍后重试");
+          return;
         }
         hiddenConfig = payload.data;
         enterHiddenSection();
-        return true;
-      } catch (_) {
-        if (token === hiddenUnlockToken) announceUtility("隐藏收藏暂时无法打开，请稍后重试");
-        return false;
+      } catch {
+        if (!controller.signal.aborted) announceUtility("隐藏收藏暂时无法打开，请稍后重试");
+      } finally {
+        if (pendingUnlock === controller) pendingUnlock = null;
       }
     }
 
     function cancelPendingHiddenUnlock() {
       window.clearTimeout(hiddenUnlockTimer);
-      hiddenUnlockToken += 1;
-      automaticUnlockValue = "";
+      pendingUnlock?.abort();
+      pendingUnlock = null;
+      rejectedInput = false;
     }
 
     function queueHiddenUnlock(value) {
-      window.clearTimeout(hiddenUnlockTimer);
-      const candidate = String(value || "").trim();
-      if (state.hidden || candidate.length < 2 || candidate === automaticUnlockValue) return;
-      hiddenUnlockTimer = window.setTimeout(async () => {
-        if (state.hidden || !search || search.value !== value) return;
-        automaticUnlockValue = candidate;
-        await unlockHiddenSection(value);
-      }, 650);
+      if (state.hidden || unlockCandidate(value).length < 2) return;
+      // Let users act on public results before attempting an automatic unlock.
+      const delay = gridRoot.querySelector(".site-card") ? 1600 : 650;
+      hiddenUnlockTimer = window.setTimeout(() => {
+        if (search.value === value && selectedCardIndex < 0) unlockHiddenSection(value);
+      }, delay);
     }
 
     function enterHiddenSection() {
@@ -1109,28 +1128,7 @@
 
     function exitHiddenSection() {
       if (!state.hidden) return;
-      closeDescriptionTooltip();
-      state.hidden = false;
-      state.terms = [];
-      state.privateType = "all";
-      cancelPendingHiddenUnlock();
-      if (privateTools) {
-        privateTools.hidden = true;
-        privateTools.setAttribute("aria-hidden", "true");
-      }
-      hiddenTransitionToken += 1;
-      root.classList.remove("is-hidden-world");
-      hiddenPanel.hidden = true;
-      hiddenSitesRoot?.replaceChildren();
-      hiddenConfig = null;
-      if (hiddenNotice) hiddenNotice.hidden = false;
-      if (search) {
-        search.value = "";
-        search.readOnly = false;
-        search.placeholder = normalSearchPlaceholder;
-      }
-      clear?.classList.remove("is-visible");
-      if (shortcut) shortcut.hidden = false;
+      leaveHiddenSectionForNavigation();
       updateUrlState();
       render();
 
@@ -1206,19 +1204,43 @@
       cancelPendingHiddenUnlock();
       if (!state.hidden) return;
       closeDescriptionTooltip();
+      clearPressedCardIcon();
+      resetKeyboardSelection();
+      window.clearTimeout(utilityResetTimer);
+      if (utilityStatus) utilityStatus.textContent = "";
+      contentRevealObserver?.disconnect();
+      contentRevealObserver = null;
+      for (const key of revealedContentKeys) {
+        if (key.startsWith("card:hidden:") || key.startsWith("private-heading:")) revealedContentKeys.delete(key);
+      }
       state.hidden = false;
+      state.terms = [];
       state.privateType = "all";
       hiddenTransitionToken += 1;
       root.classList.remove("is-hidden-world");
       if (hiddenPanel) hiddenPanel.hidden = true;
       hiddenSitesRoot?.replaceChildren();
       hiddenConfig = null;
+      hiddenSitesRoot?.classList.remove("is-grouped-private");
+      for (const node of [hiddenName, hiddenWelcome, hiddenEyebrow, hiddenCount, hiddenExitLabel,
+        hiddenEmptyTitle, hiddenEmptyMessage, privateResultSummary]) {
+        if (node) node.textContent = "";
+      }
+      if (hiddenTitleIcon) hiddenTitleIcon.className = "";
+      if (hiddenEmpty) hiddenEmpty.hidden = true;
+      if (privateTypeFilter) {
+        privateTypeFilter.replaceChildren();
+        delete privateTypeFilter.dataset.privateTypeSignature;
+        privateTypeFilter.classList.remove("has-segmented-indicator");
+        privateTypeIndicator = null;
+      }
       if (privateTools) {
         privateTools.hidden = true;
         privateTools.setAttribute("aria-hidden", "true");
       }
       if (hiddenNotice) hiddenNotice.hidden = false;
       if (search) {
+        search.value = "";
         search.readOnly = false;
         search.placeholder = normalSearchPlaceholder;
       }
@@ -1309,6 +1331,11 @@
     homeNavLink?.addEventListener("click", (event) => handlePrimaryNavigation(event, "all"));
     returnHome?.addEventListener("click", () => navigateToPrimaryView("all"));
 
+    window.addEventListener("pagehide", () => {
+      if (state.hidden) exitHiddenSection();
+      else cancelPendingHiddenUnlock();
+    });
+
     window.addEventListener("popstate", async () => {
       leaveHiddenSectionForNavigation();
       await restoreUrlState();
@@ -1325,12 +1352,15 @@
       render();
     });
 
-    searchForm?.addEventListener("submit", async (event) => {
+    gridRoot.addEventListener("click", (event) => {
+      if (event.target.closest("a.site-card-action")) cancelPendingHiddenUnlock();
+    });
+
+    searchForm?.addEventListener("submit", (event) => {
       event.preventDefault();
       if (!search || state.hidden) return;
-      const value = search.value;
-      if (await unlockHiddenSection(value) || search.value !== value) return;
-      openKeyboardSelection();
+      if (selectedCardIndex >= 0) openKeyboardSelection();
+      else unlockHiddenSection(search.value);
     });
     document.addEventListener("pointerdown", pressCardIcon);
     document.addEventListener("pointerup", clearPressedCardIcon);
@@ -1366,7 +1396,7 @@
       }
     });
     document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || (!tooltipAnchor && !tooltipTimer)) return;
+      if (state.hidden || event.key !== "Escape" || (!tooltipAnchor && !tooltipTimer)) return;
       event.preventDefault();
       event.stopPropagation();
       closeDescriptionTooltip();
@@ -1387,7 +1417,8 @@
     });
 
     if (search) {
-      search.addEventListener("input", () => {
+      search.addEventListener("compositionstart", cancelPendingHiddenUnlock);
+      search.addEventListener("input", (event) => {
         const value = search.value;
         if (state.hidden) return;
         cancelPendingHiddenUnlock();
@@ -1396,13 +1427,20 @@
         if (shortcut) shortcut.hidden = Boolean(state.terms.length);
         updateUrlState();
         render();
-        queueHiddenUnlock(value);
+        if (!event.isComposing) queueHiddenUnlock(value);
+      });
+
+      search.addEventListener("compositionend", () => {
+        cancelPendingHiddenUnlock();
+        queueHiddenUnlock(search.value);
       });
 
       search.addEventListener("keydown", (event) => {
+        if (event.isComposing) return;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
           moveKeyboardSelection(event.key === "ArrowDown" ? 1 : -1);
+          if (selectedCardIndex >= 0) cancelPendingHiddenUnlock();
         } else if (event.key === "Enter" && selectedCardIndex >= 0) {
           event.preventDefault();
           openKeyboardSelection();
