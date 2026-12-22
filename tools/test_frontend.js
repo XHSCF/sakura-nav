@@ -261,12 +261,20 @@ test("browser data and core scripts expose the expected globals", () => {
 test("hidden collections unlock only through the server and clear client state on exit", () => {
   const application = fs.readFileSync(path.join(repositoryRoot, "assets/js/sakura-app.js"), "utf8");
   const loader = fs.readFileSync(path.join(repositoryRoot, "assets/js/data-loader.js"), "utf8");
-  assert.match(application, /searchForm\?\.addEventListener\("submit", \(event\) => \{[\s\S]*unlockHiddenSection\(search\.value\)/);
+  const publicHandlers = application.slice(application.indexOf('searchForm?.addEventListener("submit"'));
+  assert.doesNotMatch(publicHandlers, /unlockHiddenSection|queueHiddenUnlock/);
+  assert.match(application, /entryDialog\.addEventListener\("submit"[\s\S]*?unlockHiddenSection\(entryInput\.value\)/);
+  assert.equal(application.match(/unlockHiddenSection\(/g).length, 2);
+  assert.doesNotMatch(application, /queueHiddenUnlock|hiddenUnlockTimer/);
+  for (const file of ["index.html", "about/index.html"]) {
+    const html = fs.readFileSync(path.join(repositoryRoot, file), "utf8");
+    assert.match(html, /最近访问<\/a>[\s\S]*芝麻开门[\s\S]*关于<\/a>/);
+  }
   assert.match(application, /fetch\("\.\/api\/public\/hidden", \{[\s\S]*body: JSON\.stringify\(\{ passphrase: candidate \}\)/);
   assert.match(application, /function leaveHiddenSectionForNavigation\(\)[\s\S]*?state\.privateType = "all";[\s\S]*?privateTools\.hidden = true;/);
-  assert.match(application, /function cancelPendingHiddenUnlock\(\)[\s\S]*?window\.clearTimeout\(hiddenUnlockTimer\);[\s\S]*?pendingUnlock\?\.abort\(\);[\s\S]*?rejectedInput = false;/);
-  assert.match(application, /function leaveHiddenSectionForNavigation\(\)[\s\S]*?cancelPendingHiddenUnlock\(\);[\s\S]*?if \(!state\.hidden\) return;/);
-  assert.match(application, /search\.addEventListener\("input", \(event\) => \{[\s\S]*?cancelPendingHiddenUnlock\(\);[\s\S]*?if \(!event\.isComposing\) queueHiddenUnlock\(value\)/);
+  assert.match(application, /function cancelPendingHiddenUnlock\(\)[\s\S]*?pendingUnlock\?\.abort\(\);[\s\S]*?rejectedInput = false;/);
+  assert.match(application, /function leaveHiddenSectionForNavigation\(\)[\s\S]*?closeEntryDialog\(\);[\s\S]*?if \(!state\.hidden\) return;/);
+  assert.match(application, /function closeEntryDialog\(\)[\s\S]*?cancelPendingHiddenUnlock\(\);[\s\S]*?entryInput\.value = ""/);
   assert.match(application, /function exitHiddenSection\(\)[\s\S]*?leaveHiddenSectionForNavigation\(\);/);
   assert.match(application, /privateTypeFilter\.replaceChildren\(\);\s*delete privateTypeFilter\.dataset\.privateTypeSignature/);
   assert.match(application, /window\.addEventListener\("pagehide"/);
@@ -276,31 +284,26 @@ test("hidden collections unlock only through the server and clear client state o
   assert.doesNotMatch(loader, /hiddenSection|hiddenCollections|passphrase|unlockHash/);
 });
 
-test("automatic and manual unlock share one request and ignore late responses", async () => {
+test("menu unlock requires an open dialog, ignores duplicates and cancels stale responses", async () => {
   const source = fs.readFileSync(path.join(repositoryRoot, "assets/js/sakura-app.js"), "utf8");
   const requests = [];
-  let timer;
   const sandbox = {
     AbortController,
-    search: { value: "example" },
+    entryInput: { value: "example" },
+    entryStatus: {},
+    entryDialog: { open: false, close() { this.open = false; } },
     state: { hidden: false },
-    selectedCardIndex: -1,
-    gridRoot: { querySelector: () => true },
-    window: {
-      clearTimeout() { timer = undefined; },
-      setTimeout(callback) { timer = callback; }
-    },
     fetch: (_, options) => new Promise(resolve => requests.push({ resolve, signal: options.signal })),
     enterHiddenSection() { sandbox.state.hidden = true; }
   };
   vm.runInNewContext(`
-    let hiddenUnlockTimer = 0, pendingUnlock = null, rejectedInput = false, hiddenConfig = null;
-    ${source.slice(source.indexOf("function unlockCandidate("), source.indexOf("function enterHiddenSection("))}
+    let pendingUnlock = null, rejectedInput = false, hiddenConfig = null;
+    ${source.slice(source.indexOf("function unlockCandidate("), source.indexOf("function openEntryDialog("))}
   `, sandbox);
-  sandbox.queueHiddenUnlock("example");
-  assert.equal(typeof timer, "function");
+  await sandbox.unlockHiddenSection("example");
+  assert.equal(requests.length, 0);
+  sandbox.entryDialog.open = true;
   const first = sandbox.unlockHiddenSection("example");
-  assert.equal(timer, undefined);
   await sandbox.unlockHiddenSection("example");
   assert.equal(requests.length, 1);
   requests[0].resolve({ status: 403, json: async () => ({}) });
@@ -320,6 +323,8 @@ test("automatic and manual unlock share one request and ignore late responses", 
   requests[2].resolve(success);
   await current;
   assert.equal(sandbox.state.hidden, true);
+  assert.equal(sandbox.entryInput.value, "");
+  assert.equal(sandbox.entryDialog.open, false);
 });
 
 test("private collection keeps only its managed type filter and App Store region badge", () => {

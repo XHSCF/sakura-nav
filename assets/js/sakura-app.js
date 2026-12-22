@@ -208,7 +208,7 @@
       });
 
       nav.addEventListener("click", (event) => {
-        if (event.target.closest("a")) closeMenu();
+        if (event.target.closest(".nav-link")) closeMenu();
       });
 
       document.addEventListener("click", (event) => {
@@ -340,7 +340,9 @@
     let segmentedIndicatorFrame = 0;
     let selectedCardIndex = -1;
     let utilityResetTimer = 0;
-    let hiddenUnlockTimer = 0;
+    const entryDialog = document.querySelector("[data-entry-dialog]");
+    const entryInput = entryDialog.querySelector("input");
+    const entryStatus = entryDialog.querySelector("[role=status]");
     let pendingUnlock = null;
     let rejectedInput = false;
     let contentRevealObserver = null;
@@ -1041,9 +1043,13 @@
     }
 
     async function unlockHiddenSection(value) {
-      window.clearTimeout(hiddenUnlockTimer);
       const candidate = unlockCandidate(value);
-      if (!candidate || state.hidden || pendingUnlock || rejectedInput) return;
+      if (!entryDialog.open || state.hidden || pendingUnlock || rejectedInput) return;
+      if (!candidate) {
+        entryStatus.textContent = "请输入 1 至 64 个字符的口令";
+        return;
+      }
+      entryStatus.textContent = "正在验证…";
       const controller = new AbortController();
       pendingUnlock = controller;
       try {
@@ -1055,43 +1061,82 @@
           body: JSON.stringify({ passphrase: candidate })
         });
         const payload = await response.json();
-        if (controller.signal.aborted || search.value !== value) return;
+        if (controller.signal.aborted || !entryDialog.open || entryInput.value !== value) return;
         if (response.status === 403) {
+          entryStatus.textContent = "口令不正确，请重试";
           rejectedInput = true;
           return;
         }
         if (response.status === 429) {
-          announceUtility(payload?.error || "尝试次数过多，请稍后再试");
+          entryStatus.textContent = "尝试次数过多，请稍后再试";
           return;
         }
         if (!response.ok || !Array.isArray(payload?.data?.sites)) {
-          announceUtility("隐藏收藏暂时无法打开，请稍后重试");
+          entryStatus.textContent = "暂时无法验证，请稍后重试";
           return;
         }
+        closeEntryDialog();
         hiddenConfig = payload.data;
         enterHiddenSection();
       } catch {
-        if (!controller.signal.aborted) announceUtility("隐藏收藏暂时无法打开，请稍后重试");
+        if (!controller.signal.aborted) entryStatus.textContent = "暂时无法验证，请稍后重试";
       } finally {
         if (pendingUnlock === controller) pendingUnlock = null;
       }
     }
 
     function cancelPendingHiddenUnlock() {
-      window.clearTimeout(hiddenUnlockTimer);
       pendingUnlock?.abort();
       pendingUnlock = null;
       rejectedInput = false;
     }
 
-    function queueHiddenUnlock(value) {
-      if (state.hidden || unlockCandidate(value).length < 2) return;
-      // Let users act on public results before attempting an automatic unlock.
-      const delay = gridRoot.querySelector(".site-card") ? 1600 : 650;
-      hiddenUnlockTimer = window.setTimeout(() => {
-        if (search.value === value && selectedCardIndex < 0) unlockHiddenSection(value);
-      }, delay);
+    function closeEntryDialog() {
+      cancelPendingHiddenUnlock();
+      entryInput.value = "";
+      entryStatus.textContent = "";
+      if (entryDialog.open) entryDialog.close();
     }
+
+    function openEntryDialog() {
+      if (entryDialog.open) return;
+      document.querySelector("[data-menu-toggle]")?.focus({ preventScroll: true });
+      if (data.source === "snapshot") {
+        announceUtility("当前使用备用列表，芝麻开门暂不可用，请刷新后重试");
+        return;
+      }
+      closeDescriptionTooltip();
+      entryDialog.showModal();
+      entryInput.focus();
+    }
+
+    document.querySelector("[data-entry-open]").addEventListener("click", () => {
+      if (state.hidden) exitHiddenSection();
+      openEntryDialog();
+    });
+
+    entryDialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      closeEntryDialog();
+    });
+    let backdropPressed = false;
+    entryDialog.addEventListener("pointerdown", (event) => {
+      backdropPressed = event.target === entryDialog;
+    });
+    entryDialog.addEventListener("click", (event) => {
+      if ((backdropPressed && event.target === entryDialog) || event.target.closest("[data-entry-close]")) {
+        closeEntryDialog();
+      }
+      backdropPressed = false;
+    });
+    entryDialog.addEventListener("submit", (event) => {
+      event.preventDefault();
+      unlockHiddenSection(entryInput.value);
+    });
+    entryInput.addEventListener("input", () => {
+      cancelPendingHiddenUnlock();
+      entryStatus.textContent = "";
+    });
 
     function enterHiddenSection() {
       if (!hiddenConfig || !hiddenPanel || state.hidden) return;
@@ -1099,7 +1144,6 @@
       state.hidden = true;
       state.terms = [];
       state.privateType = "all";
-      window.clearTimeout(hiddenUnlockTimer);
       hiddenTransitionToken += 1;
       scrollRequestToken += 1;
       resetKeyboardSelection();
@@ -1201,7 +1245,7 @@
     }
 
     function leaveHiddenSectionForNavigation() {
-      cancelPendingHiddenUnlock();
+      closeEntryDialog();
       if (!state.hidden) return;
       closeDescriptionTooltip();
       clearPressedCardIcon();
@@ -1307,7 +1351,6 @@
       categoryBar.addEventListener("click", (event) => {
         const button = event.target.closest("[data-category]");
         if (!button) return;
-        cancelPendingHiddenUnlock();
         state.category = button.dataset.category;
         updatePressed(categoryBar, "category", state.category, true);
         updateUrlState();
@@ -1333,7 +1376,7 @@
 
     window.addEventListener("pagehide", () => {
       if (state.hidden) exitHiddenSection();
-      else cancelPendingHiddenUnlock();
+      else closeEntryDialog();
     });
 
     window.addEventListener("popstate", async () => {
@@ -1352,15 +1395,10 @@
       render();
     });
 
-    gridRoot.addEventListener("click", (event) => {
-      if (event.target.closest("a.site-card-action")) cancelPendingHiddenUnlock();
-    });
-
     searchForm?.addEventListener("submit", (event) => {
       event.preventDefault();
       if (!search || state.hidden) return;
       if (selectedCardIndex >= 0) openKeyboardSelection();
-      else unlockHiddenSection(search.value);
     });
     document.addEventListener("pointerdown", pressCardIcon);
     document.addEventListener("pointerup", clearPressedCardIcon);
@@ -1403,7 +1441,6 @@
     }, true);
     hiddenExit?.addEventListener("click", exitHiddenSection);
     resetFilters?.addEventListener("click", () => {
-      cancelPendingHiddenUnlock();
       if (search) search.value = "";
       state.terms = [];
       state.category = "all";
@@ -1417,22 +1454,14 @@
     });
 
     if (search) {
-      search.addEventListener("compositionstart", cancelPendingHiddenUnlock);
-      search.addEventListener("input", (event) => {
+      search.addEventListener("input", () => {
         const value = search.value;
         if (state.hidden) return;
-        cancelPendingHiddenUnlock();
         state.terms = core.queryTerms(value);
         clear?.classList.toggle("is-visible", Boolean(state.terms.length));
         if (shortcut) shortcut.hidden = Boolean(state.terms.length);
         updateUrlState();
         render();
-        if (!event.isComposing) queueHiddenUnlock(value);
-      });
-
-      search.addEventListener("compositionend", () => {
-        cancelPendingHiddenUnlock();
-        queueHiddenUnlock(search.value);
       });
 
       search.addEventListener("keydown", (event) => {
@@ -1440,7 +1469,6 @@
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
           moveKeyboardSelection(event.key === "ArrowDown" ? 1 : -1);
-          if (selectedCardIndex >= 0) cancelPendingHiddenUnlock();
         } else if (event.key === "Enter" && selectedCardIndex >= 0) {
           event.preventDefault();
           openKeyboardSelection();
@@ -1453,7 +1481,6 @@
           return;
         }
         search.value = "";
-        cancelPendingHiddenUnlock();
         state.terms = [];
         clear.classList.remove("is-visible");
         if (shortcut) shortcut.hidden = false;
@@ -1463,6 +1490,7 @@
       });
 
       document.addEventListener("keydown", (event) => {
+        if (entryDialog.open) return;
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
           event.preventDefault();
           if (state.hidden) hiddenExit?.focus();
@@ -1476,7 +1504,6 @@
           exitHiddenSection();
         } else if (event.key === "Escape" && (document.activeElement === search || search.value)) {
           search.value = "";
-          cancelPendingHiddenUnlock();
           state.terms = [];
           clear?.classList.remove("is-visible");
           if (shortcut) shortcut.hidden = false;
@@ -1492,6 +1519,10 @@
     if (shortcut) shortcut.hidden = Boolean(state.terms.length);
     updateUrlState();
     render();
+    if (window.location.hash === "#entry") {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      openEntryDialog();
+    }
     return true;
   }
 
