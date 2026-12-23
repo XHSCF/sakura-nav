@@ -142,7 +142,7 @@
         button.addEventListener("click", () => {
           applyColorTheme(theme.id, true);
           closeColorThemePanel();
-          toggle.focus();
+          toggle.focus({ preventScroll: true });
         });
         return button;
       });
@@ -158,7 +158,7 @@
         const open = panel.hidden;
         panel.hidden = !open;
         toggle.setAttribute("aria-expanded", String(open));
-        if (open) panel.querySelector('[aria-checked="true"]')?.focus();
+        if (open) panel.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
       });
 
       panel.addEventListener("keydown", (event) => {
@@ -172,7 +172,7 @@
         else nextIndex = (currentIndex - 1 + buttons.length) % buttons.length;
         event.preventDefault();
         const nextButton = buttons[nextIndex];
-        nextButton.focus();
+        nextButton.focus({ preventScroll: true });
         applyColorTheme(nextButton.dataset.colorThemeOption, true);
       });
 
@@ -183,7 +183,7 @@
       control.addEventListener("keydown", (event) => {
         if (event.key !== "Escape" || panel.hidden) return;
         closeColorThemePanel();
-        toggle.focus();
+        toggle.focus({ preventScroll: true });
       });
     });
 
