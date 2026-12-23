@@ -225,6 +225,17 @@
 
   function showToast(message, isError = false) {
     window.clearTimeout(state.toastTimer);
+    // Native dialogs live above the page, including fixed-position alerts.
+    const host = document.querySelector("dialog[open]") || document.body;
+    if (toast.parentElement !== host) {
+      host.appendChild(toast);
+      if (host !== document.body) host.addEventListener("close", () => {
+        if (toast.parentElement === host) {
+          toast.hidden = true;
+          document.body.appendChild(toast);
+        }
+      }, { once: true });
+    }
     toast.textContent = message;
     toast.classList.toggle("is-error", isError);
     toast.hidden = false;
@@ -378,6 +389,7 @@
       openCategoryDialog(existing || null);
       if (draft.category.editingId && !existing) state.editingCategoryId = null;
       applyFormDraft(categoryForm, draft.category.values);
+      previewCategoryIcon();
       updateUnsavedIndicator(categoryForm);
       restored = true;
     } else if (draft.batch?.values) {
@@ -501,6 +513,7 @@
       openCategoryDialog(existing || null);
       if (draft.editingId && !existing) state.editingCategoryId = null;
       applyFormDraft(categoryForm, draft.values);
+      previewCategoryIcon();
       updateUnsavedIndicator(categoryForm);
       return Boolean(draft.editingId && !existing);
     }
@@ -569,6 +582,7 @@
     sessionLoading.hidden = true;
     loginPage.hidden = true;
     app.hidden = false;
+    positionSelection();
     document.querySelector("[data-current-user]").textContent = state.user;
   }
 
@@ -631,7 +645,7 @@
     const privateDefinitions = privateTypeDefinitions();
     const privateFilter = document.querySelector("[data-site-private-type-filter]");
     const currentPrivateFilter = privateFilter.value || "all";
-    privateFilter.replaceChildren(...privateDefinitions.map((item) => new Option(item.id === "all" ? `全部${hiddenCollectionById("private-collection")?.name || "私人收藏"}类型` : item.name, item.id)));
+    privateFilter.replaceChildren(...privateDefinitions.map((item) => new Option(item.id === "all" ? "全部私人类型" : item.name, item.id)));
     if (Array.from(privateFilter.options).some((option) => option.value === currentPrivateFilter)) privateFilter.value = currentPrivateFilter;
 
     const privateTypeSelect = siteForm.elements.privateType;
@@ -674,8 +688,25 @@
     });
   }
 
+  function syncSiteFilters() {
+    const position = document.querySelector("[data-site-visibility-filter]").value;
+    const category = document.querySelector("[data-site-category-filter]");
+    const type = document.querySelector("[data-site-private-type-filter]");
+    const region = document.querySelector("[data-site-region-filter]");
+    category.disabled = position !== "all" && position !== "public";
+    if (category.disabled) category.value = "all";
+    type.hidden = region.hidden = position !== "private-collection";
+    if (type.hidden) type.value = "all";
+    region.disabled = !["all", "app"].includes(type.value);
+    if (region.disabled || region.hidden) region.value = "all";
+  }
+
   function renderSites() {
+    syncSiteFilters();
     const sites = filteredSites();
+    const activeFilters = document.querySelectorAll('#site-filters select:not([hidden])');
+    const count = Array.from(activeFilters).filter(control => control.value !== "all").length;
+    document.querySelector(".filter-toggle span").textContent = count ? `筛选 · ${count}` : "筛选";
     const body = document.querySelector("[data-sites-table]");
     const empty = document.querySelector("[data-sites-empty]");
     body.replaceChildren();
@@ -750,7 +781,8 @@
 
   function auditDescription(log) {
     const actions = { create: "新增", "batch-create": "批量新增", update: "修改", delete: "删除", clear: "清空", import: "导入", restore: "恢复", seed: "初始化" };
-    const types = { site: "卡片", category: "分类", settings: "设置", announcement: "公告", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
+    const types = { "hidden-collection": "隐藏收藏", "click-analytics": "点击统计", site: "卡片", category: "分类", settings: "设置", announcement: "公告", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
+    if (log.action === "reorder") return `调整${types[log.entityType] || "内容"}顺序`;
     const name = log.details?.name ? `“${log.details.name}”` : log.entityId;
     return `${actions[log.action] || log.action}${types[log.entityType] || log.entityType} ${name}`;
   }
@@ -762,10 +794,16 @@
     empty.hidden = state.data.auditLogs.length > 0;
     state.data.auditLogs.forEach((log) => {
       const item = createElement("article", "audit-item");
+      item.dataset.action = log.action;
       const iconWrap = createElement("span", "audit-icon");
-      iconWrap.appendChild(icon(log.action === "delete" ? "fa-trash-alt" : log.action === "create" ? "fa-plus" : log.action === "import" ? "fa-upload" : "fa-edit"));
+      iconWrap.appendChild(icon(log.action === "reorder" ? "fa-sort" : log.action === "restore" ? "fa-undo-alt" : log.action === "delete" ? "fa-trash-alt" : log.action === "create" ? "fa-plus" : log.action === "import" ? "fa-upload" : "fa-edit"));
       const copy = createElement("div", "audit-copy");
-      copy.append(createElement("strong", "", auditDescription(log)), createElement("span", "", `${log.entityType} · ${log.entityId}`));
+      copy.appendChild(createElement("strong", "", auditDescription(log)));
+      if (log.action === "reorder") {
+        if (log.details?.count) copy.appendChild(createElement("span", "", `共 ${formattedNumber(log.details.count)} 项`));
+      } else {
+        copy.appendChild(createElement("span", "", `${log.entityType} · ${log.entityId}`));
+      }
       const time = createElement("time", "audit-time", formatDateTime(log.createdAt));
       item.append(iconWrap, copy, time);
       list.appendChild(item);
@@ -784,7 +822,8 @@
       const copy = createElement("div", "version-copy");
       copy.append(
         createElement("strong", "", version.summary || `修订 ${version.revision}`),
-        createElement("span", "", `修订 #${formattedNumber(version.revision)} · ${formattedNumber(version.siteCount)} 张卡片 · ${formattedNumber(version.categoryCount)} 个分类 · ${formatDateTime(version.createdAt)}`)
+        createElement("span", "", `修订 #${formattedNumber(version.revision)} · ${formattedNumber(version.siteCount)} 张卡片 · ${formattedNumber(version.categoryCount)} 个分类`),
+        createElement("time", "audit-time", formatDateTime(version.createdAt))
       );
       const restore = createElement("button", "secondary-button version-restore-button");
       restore.type = "button";
@@ -876,24 +915,58 @@
     });
   }
 
+  function updateTrackingSummary() {
+    const paused = [];
+    if (!document.querySelector("[data-analytics-enabled]").checked) paused.push("访问");
+    if (!document.querySelector("[data-click-analytics-enabled]").checked) paused.push("点击");
+    document.querySelector("[data-tracking-summary]").textContent = paused.length ? paused.join("、") + "已暂停" : "统计中";
+  }
+
+  function containerScrollToLatestDay() {
+    const chart = document.querySelector(".analytics-trend-scroll");
+    chart.scrollLeft = chart.scrollWidth;
+  }
+
   function renderAnalyticsTrend(data) {
     const container = document.querySelector("[data-analytics-trend]");
     container.replaceChildren();
     const values = new Map((data.daily || []).map((row) => [row.day, row]));
     const days = analyticsDateKeys(data.days || 7).map((day) => ({ day, ...(values.get(day) || { page_views: 0, visitors: 0 }) }));
+    const detail = document.querySelector("[data-trend-detail]");
+    detail.textContent = "";
     const maximum = Math.max(...days.map((row) => Number(row.page_views) || 0), 1);
     const labelStep = days.length <= 7 ? 1 : days.length <= 30 ? 5 : 15;
     container.style.minWidth = days.length > 30 ? `${days.length * 16}px` : "100%";
     days.forEach((row, index) => {
       const pageViews = Number(row.page_views) || 0;
       const visitors = Number(row.visitors) || 0;
-      const column = createElement("div", "analytics-trend-column");
+      const column = createElement("button", "analytics-trend-column");
+      column.type = "button";
       column.title = `${row.day}：${formattedNumber(pageViews)} 次访问，${formattedNumber(visitors)} 位访客`;
+      column.setAttribute("aria-label", column.title);
+      column.tabIndex = index === days.length - 1 ? 0 : -1;
+      const highlight = () => {
+        const previous = container.querySelector(".is-current");
+        if (previous) {
+          previous.classList.remove("is-current");
+          previous.tabIndex = -1;
+        }
+        column.tabIndex = 0;
+        column.classList.add("is-current");
+        detail.textContent = column.title;
+      };
+      if (index === days.length - 1) highlight();
+      column.addEventListener("click", highlight);
+      column.addEventListener("focus", highlight);
+      column.addEventListener("keydown", event => {
+        if (event.key === "ArrowLeft") column.previousElementSibling?.focus();
+        if (event.key === "ArrowRight") column.nextElementSibling?.focus();
+      });
       const wrap = createElement("div", "analytics-trend-bar-wrap");
       const bar = createElement("span", "analytics-trend-bar");
       bar.style.height = `${Math.max(2, pageViews / maximum * 100)}%`;
       wrap.appendChild(bar);
-      const showLabel = index === 0 || index === days.length - 1 || index % labelStep === 0;
+      const showLabel = index === 0 || index === days.length - 1 || (index % labelStep === 0 && index < days.length - 2);
       column.append(wrap, createElement("span", "analytics-trend-label", showLabel ? row.day.slice(5) : ""));
       container.appendChild(column);
     });
@@ -953,7 +1026,9 @@
     document.querySelector("[data-click-total]").textContent = formattedNumber(clickData.total);
     document.querySelector("[data-click-analytics-enabled]").checked = clickData.enabled !== false;
     document.querySelector("[data-click-analytics-status]").textContent = clickData.enabled === false ? "卡片点击统计已暂停" : "卡片点击统计已启用";
+    updateTrackingSummary();
     renderAnalyticsTrend(data);
+    requestAnimationFrame(containerScrollToLatestDay);
     renderBreakdown("[data-analytics-devices]", data.devices, (row) => deviceLabel(row.label));
     renderBreakdown("[data-analytics-browsers]", data.browsers);
     renderBreakdown("[data-analytics-systems]", data.operatingSystems);
@@ -999,6 +1074,7 @@
       await api("/api/admin/analytics/settings", { method: "PUT", body: { enabled } });
       if (state.analytics) state.analytics.enabled = enabled;
       document.querySelector("[data-analytics-status-text]").textContent = enabled ? "匿名统计已启用" : "匿名统计已暂停";
+      updateTrackingSummary();
       showToast(enabled ? "已开始记录新的匿名访问。" : "已暂停记录新的匿名访问。");
       await loadData();
     } catch (error) {
@@ -1033,6 +1109,7 @@
       await api("/api/admin/click-analytics/settings", { method: "PUT", body: { enabled } });
       if (state.analytics?.clickAnalytics) state.analytics.clickAnalytics.enabled = enabled;
       document.querySelector("[data-click-analytics-status]").textContent = enabled ? "卡片点击统计已启用" : "卡片点击统计已暂停";
+      updateTrackingSummary();
       showToast(enabled ? "已开始记录新的卡片点击。" : "已暂停记录新的卡片点击。");
       await loadData();
     } catch (error) {
@@ -1163,19 +1240,50 @@
     renderAll();
   }
 
+  const navigation = document.querySelector(".admin-sidebar");
+  function positionSelection() {
+    const selected = navigation.querySelector(".is-active");
+    if (!selected?.offsetWidth) return;
+    navigation.style.setProperty("--tab-x", selected.offsetLeft + "px");
+    navigation.style.setProperty("--tab-y", selected.offsetTop + "px");
+    navigation.style.setProperty("--tab-width", selected.offsetWidth + "px");
+    navigation.style.setProperty("--tab-height", selected.offsetHeight + "px");
+  }
+  if ("ResizeObserver" in window) new ResizeObserver(positionSelection).observe(navigation);
+  else window.addEventListener("resize", positionSelection);
+
+  const filterToggle = document.querySelector(".filter-toggle");
+  filterToggle.addEventListener("click", () => {
+    filterToggle.setAttribute("aria-expanded", String(filterToggle.getAttribute("aria-expanded") !== "true"));
+  });
+
+  document.querySelectorAll("[data-jump]").forEach(button => button.addEventListener("click", () => {
+    const section = document.getElementById(button.dataset.jump);
+    section.tabIndex = -1;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }));
+
   async function selectTab(tabId) {
     const currentTab = document.querySelector("[data-tab].is-active")?.dataset.tab;
     if (currentTab === "settings" && tabId !== "settings" && (hiddenSettingsForms.some((form) => isFormDirty(form)) || isFormDirty(announcementForm))) {
       if (!(await confirmAction("放弃未保存修改", "设置页面还有内容没有保存，确定离开吗？"))) return;
       renderSettings();
     }
-    document.querySelectorAll("[data-tab]").forEach((button) => button.classList.toggle("is-active", button.dataset.tab === tabId));
+    navigation.querySelectorAll("[data-tab]").forEach(button => {
+      const active = button.dataset.tab === tabId;
+      button.classList.toggle("is-active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    positionSelection();
+    if (currentTab !== tabId) window.scrollTo(0, 0);
     document.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== tabId; });
     document.querySelector("[data-add-site]").hidden = tabId !== "sites";
     document.querySelector("[data-batch-add]").hidden = tabId !== "sites";
-    document.querySelector("[data-content-stats]").hidden = tabId === "analytics";
+    document.querySelector("[data-content-stats]").hidden = tabId !== "sites";
     const copy = {
-      sites: ["SAKURA 控制台", "内容管理", "修改并发布后，前台会直接读取数据库中的最新内容。"],
+      sites: ["SAKURA 控制台", "内容管理", "管理站点、收藏和草稿，发布后首页自动更新。"],
       analytics: ["匿名访问数据", "访问统计", "查看访问趋势、设备、来源、地区与卡片点击。"],
       categories: ["分类结构", "分类管理", "维护前台分类名称、图标、显示状态和排列顺序。"],
       settings: ["数据与安全", "设置与备份", "管理临时公告、隐藏收藏入口、数据库备份和部署状态。"],
@@ -1487,6 +1595,15 @@
     return id;
   }
 
+  function previewCategoryIcon() {
+    const value = categoryForm.elements.icon.value.trim();
+    const preview = categoryForm.querySelector("[data-icon-preview]");
+    const glyph = icon(/^fa-[a-z0-9-]+$/.test(value) ? value : "fa-question");
+    preview.replaceChildren(glyph);
+    if (getComputedStyle(glyph, "::before").content === "none") preview.replaceChildren(icon("fa-question"));
+  }
+  categoryForm.elements.icon.addEventListener("input", previewCategoryIcon);
+
   function openCategoryDialog(category = null) {
     categoryForm.reset();
     state.editingCategoryId = category?.id || null;
@@ -1504,6 +1621,7 @@
     }
     categoryForm.querySelector(".dialog-scroll").scrollTop = 0;
     categoryDialog.showModal();
+    previewCategoryIcon();
     syncDialogScrollLock();
     setFormBaseline(categoryForm);
     window.setTimeout(() => fields.name.focus(), 0);
@@ -1711,14 +1829,6 @@
   ["data-site-search", "data-site-category-filter", "data-site-visibility-filter", "data-site-private-type-filter", "data-site-region-filter", "data-site-status-filter", "data-site-maintenance-filter"].forEach((attribute) => {
     const control = document.querySelector(`[${attribute}]`);
     control?.addEventListener(control.matches("input") ? "input" : "change", renderSites);
-  });
-  document.querySelector("[data-site-visibility-filter]")?.addEventListener("change", (event) => {
-    const filters = [document.querySelector("[data-site-private-type-filter]"), document.querySelector("[data-site-region-filter]")];
-    filters.forEach((filter) => {
-      filter.hidden = event.target.value !== "private-collection";
-      if (filter.hidden) filter.value = "all";
-    });
-    renderSites();
   });
   siteForm?.addEventListener("submit", saveSite);
   batchForm?.addEventListener("submit", saveBatchSites);

@@ -8,6 +8,21 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const adminCore = require(path.join(root, "admin", "admin-core.js"));
 
+test("admin navigation and compact controls have unique targets", () => {
+  const html = fs.readFileSync(path.join(root, "admin", "index.html"), "utf8");
+  const values = attr => Array.from(html.matchAll(new RegExp('\\s' + attr + '="([^"]+)"', 'g')), match => match[1]);
+  const tabs = values("data-tab");
+  assert.deepEqual(tabs, ["sites", "categories", "analytics", "history", "settings"]);
+  assert.deepEqual(values("data-panel").sort(), tabs.slice().sort());
+  const ids = values("id");
+  const jumps = values("data-jump");
+  assert.equal(new Set(jumps).size, 5);
+  for (const target of [...jumps, ...values("aria-controls")]) {
+    assert.equal(ids.filter(id => id === target).length, 1, target);
+  }
+  assert.match(html, /aria-expanded="false" aria-controls="site-filters"/);
+});
+
 test("admin ID generation prefers a distinctive domain over weak alphabetic fragments", () => {
   assert.equal(adminCore.preferredSiteId("发现TV", "https://faxiantv.cc/"), "faxiantv");
   assert.equal(adminCore.preferredSiteId("A站", "https://www.acfun.cn/"), "acfun");

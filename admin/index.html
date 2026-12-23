@@ -70,7 +70,7 @@
 
     <div class="admin-layout">
       <aside class="admin-sidebar" aria-label="后台导航">
-        <button class="sidebar-tab is-active" type="button" data-tab="sites" aria-label="卡片管理"><i class="fas fa-th-large" aria-hidden="true"></i><span>卡片管理</span></button>
+        <button class="sidebar-tab is-active" aria-current="page" type="button" data-tab="sites" aria-label="卡片管理"><i class="fas fa-th-large" aria-hidden="true"></i><span>卡片管理</span></button>
         <button class="sidebar-tab" type="button" data-tab="categories" aria-label="分类管理"><i class="fas fa-layer-group" aria-hidden="true"></i><span>分类管理</span></button>
         <button class="sidebar-tab" type="button" data-tab="analytics" aria-label="访问统计"><i class="fas fa-chart-line" aria-hidden="true"></i><span>访问统计</span></button>
         <button class="sidebar-tab" type="button" data-tab="history" aria-label="修改记录"><i class="fas fa-history" aria-hidden="true"></i><span>修改记录</span></button>
@@ -82,7 +82,7 @@
           <div>
             <span class="eyebrow" data-dashboard-eyebrow>SAKURA 控制台</span>
             <h1 data-dashboard-title>内容管理</h1>
-            <p data-dashboard-description>修改并发布后，前台会直接读取数据库中的最新内容。</p>
+            <p data-dashboard-description>管理站点、收藏和草稿，发布后首页自动更新。</p>
           </div>
           <div class="dashboard-actions">
             <button class="secondary-button" type="button" data-batch-add><i class="fas fa-layer-group" aria-hidden="true"></i><span>批量添加</span></button>
@@ -99,17 +99,20 @@
 
         <section class="admin-panel" data-panel="sites">
           <div class="panel-heading">
-            <div><h2>卡片管理</h2><p>统一管理普通分类、隐藏收藏、单/双按钮和草稿卡片。</p></div>
+            <div><h2>卡片管理</h2><p>搜索、筛选或调整卡片顺序。</p></div>
             <span class="result-count" data-site-result-count>0 张卡片</span>
           </div>
           <div class="filter-toolbar">
             <label class="search-control"><i class="fas fa-search" aria-hidden="true"></i><input type="search" placeholder="搜索名称、ID、网址或关键词" aria-label="搜索卡片" data-site-search></label>
-            <select data-site-category-filter aria-label="按分类筛选"><option value="all">全部分类</option></select>
-            <select data-site-visibility-filter aria-label="按位置筛选"><option value="all">全部位置</option><option value="public">仅普通分类</option><option value="new-world">仅新世界</option><option value="private-collection">仅私人收藏</option></select>
-            <select data-site-private-type-filter aria-label="按私人类型筛选" hidden><option value="all">全部私人类型</option><option value="app">已购应用</option><option value="website">私人网站</option><option value="resource">备用资源</option><option value="other">未分类（旧数据）</option></select>
-            <select data-site-region-filter aria-label="按 App Store 地区筛选" hidden><option value="all">全部地区</option><option value="unset">地区未设置</option><option value="cn">国区</option><option value="us">美区</option></select>
-            <select data-site-status-filter aria-label="按状态筛选"><option value="all">全部状态</option><option value="published">已发布</option><option value="draft">草稿</option></select>
-            <select data-site-maintenance-filter aria-label="按维护状态筛选"><option value="all">全部维护状态</option><option value="normal">正常</option><option value="review">待复查</option><option value="unavailable">临时失效</option></select>
+            <button type="button" class="secondary-button filter-toggle" aria-expanded="false" aria-controls="site-filters"><i class="fas fa-sliders-h" aria-hidden="true"></i><span>筛选</span></button>
+            <div id="site-filters">
+              <select data-site-category-filter aria-label="按分类筛选"><option value="all">全部分类</option></select>
+              <select data-site-visibility-filter aria-label="按位置筛选"><option value="all">全部位置</option><option value="public">仅普通分类</option><option value="new-world">仅新世界</option><option value="private-collection">仅私人收藏</option></select>
+              <select data-site-private-type-filter aria-label="按私人类型筛选" hidden><option value="all">全部私人类型</option><option value="app">已购应用</option><option value="website">私人网站</option><option value="resource">备用资源</option><option value="other">未分类（旧数据）</option></select>
+              <select data-site-region-filter aria-label="按 App Store 地区筛选" hidden><option value="all">全部地区</option><option value="unset">地区未设置</option><option value="cn">国区</option><option value="us">美区</option></select>
+              <select data-site-status-filter aria-label="按状态筛选"><option value="all">全部状态</option><option value="published">已发布</option><option value="draft">草稿</option></select>
+              <select data-site-maintenance-filter aria-label="按维护状态筛选"><option value="all">全部维护状态</option><option value="normal">正常</option><option value="review">待复查</option><option value="unavailable">临时失效</option></select>
+            </div>
           </div>
           <div class="table-wrap">
             <table class="data-table site-table">
@@ -124,28 +127,31 @@
           <div class="panel-heading analytics-heading">
             <div><h2>访问概览</h2><p>匿名统计前台访问，不保存原始 IP、完整 User-Agent 或经纬度。</p></div>
             <div class="analytics-controls">
+              <strong class="click-total"><span data-click-total>0</span> 次点击</strong>
               <label class="analytics-range-control"><span>统计范围</span><select data-analytics-range aria-label="选择统计范围"><option value="1">今天</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select></label>
               <button class="secondary-button admin-icon-button" type="button" data-analytics-refresh aria-label="刷新访问统计" title="刷新访问统计"><i class="fas fa-sync-alt" aria-hidden="true"></i></button>
             </div>
           </div>
 
-          <div class="analytics-privacy-bar">
-            <div class="analytics-privacy-copy"><i class="fas fa-user-shield" aria-hidden="true"></i><div><strong data-analytics-status-text>匿名统计已启用</strong><span>国家、省/州和城市来自 Cloudflare 的大致位置；记录自动保留 90 天。</span></div></div>
-            <div class="analytics-privacy-actions">
-              <label class="switch-control"><input type="checkbox" data-analytics-enabled checked><span>记录新访问</span></label>
-              <button class="secondary-button analytics-clear-button" type="button" data-analytics-clear><i class="fas fa-trash-alt" aria-hidden="true"></i><span>清空记录</span></button>
+          <details class="tracking-options">
+            <summary>统计设置与数据清理<span data-tracking-summary></span></summary>
+            <div class="analytics-privacy-bar">
+              <div class="analytics-privacy-copy"><i class="fas fa-user-shield" aria-hidden="true"></i><div><strong data-analytics-status-text>匿名统计已启用</strong><span>国家、省/州和城市来自 Cloudflare 的大致位置；记录自动保留 90 天。</span></div></div>
+              <div class="analytics-privacy-actions">
+                <label class="switch-control"><input type="checkbox" data-analytics-enabled checked><span>记录新访问</span></label>
+                <button class="secondary-button analytics-clear-button" type="button" data-analytics-clear><i class="fas fa-trash-alt" aria-hidden="true"></i><span>清空记录</span></button>
+              </div>
             </div>
-          </div>
 
-          <div class="analytics-privacy-bar click-privacy-bar">
-            <div class="analytics-privacy-copy"><i class="fas fa-mouse-pointer" aria-hidden="true"></i><div><strong data-click-analytics-status>卡片点击统计已启用</strong><span>只按卡片和日期累计次数，不保存访客身份、IP、设备或跳转网址。</span></div></div>
-            <div class="analytics-privacy-actions">
-              <strong class="click-total"><span data-click-total>0</span> 次点击</strong>
-              <label class="switch-control"><input type="checkbox" data-click-analytics-enabled checked><span>记录新点击</span></label>
-              <button class="secondary-button analytics-clear-button" type="button" data-click-analytics-clear><i class="fas fa-trash-alt" aria-hidden="true"></i><span>清空点击</span></button>
+            <div class="analytics-privacy-bar click-privacy-bar">
+              <div class="analytics-privacy-copy"><i class="fas fa-mouse-pointer" aria-hidden="true"></i><div><strong data-click-analytics-status>卡片点击统计已启用</strong><span>只按卡片和日期累计次数，不保存访客身份、IP、设备或跳转网址。</span></div></div>
+              <div class="analytics-privacy-actions">
+                <label class="switch-control"><input type="checkbox" data-click-analytics-enabled checked><span>记录新点击</span></label>
+                <button class="secondary-button analytics-clear-button" type="button" data-click-analytics-clear><i class="fas fa-trash-alt" aria-hidden="true"></i><span>清空点击</span></button>
+              </div>
             </div>
-          </div>
 
+          </details>
           <div class="analytics-state" data-analytics-loading role="status"><span class="session-spinner" aria-hidden="true"></span><strong>正在读取访问统计</strong></div>
           <div class="analytics-state is-error" data-analytics-error role="alert" hidden><i class="fas fa-exclamation-circle" aria-hidden="true"></i><strong>访问统计暂时无法读取</strong><span data-analytics-error-message></span></div>
 
@@ -158,7 +164,7 @@
             </section>
 
             <div class="analytics-dashboard-grid">
-              <section class="analytics-card analytics-wide" aria-labelledby="analytics-trend-title"><div class="analytics-card-heading"><div><h3 id="analytics-trend-title">访问趋势</h3><p>按北京时间统计每天的访问次数和匿名访客数。</p></div></div><div class="analytics-trend-scroll"><div class="analytics-trend" data-analytics-trend></div></div></section>
+              <section class="analytics-card analytics-wide" aria-labelledby="analytics-trend-title"><div class="analytics-card-heading"><div><h3 id="analytics-trend-title">访问趋势</h3><p>按北京时间统计每天的访问次数和匿名访客数。</p></div></div><div class="trend-detail" data-trend-detail></div><div class="analytics-trend-scroll"><div class="analytics-trend" data-analytics-trend></div></div></section>
               <section class="analytics-card" aria-labelledby="analytics-device-title"><div class="analytics-card-heading"><div><h3 id="analytics-device-title">访问设备</h3><p>手机、平板和电脑占比。</p></div></div><div class="analytics-breakdown" data-analytics-devices></div></section>
               <section class="analytics-card" aria-labelledby="analytics-location-title"><div class="analytics-card-heading"><div><h3 id="analytics-location-title">国家与大致地区</h3><p>位置来自 Cloudflare，可能受代理网络影响。</p></div></div><div class="analytics-location-list" data-analytics-locations></div></section>
               <section class="analytics-card" aria-labelledby="analytics-browser-title"><div class="analytics-card-heading"><div><h3 id="analytics-browser-title">浏览器</h3></div></div><div class="analytics-breakdown" data-analytics-browsers></div></section>
@@ -181,7 +187,14 @@
         </section>
 
         <section class="admin-panel settings-grid" data-panel="settings" hidden>
-          <form class="settings-card full-settings-card admin-form" data-announcement-form>
+          <nav class="settings-jumps full-settings-card" aria-label="设置快捷定位">
+            <button type="button" data-jump="notice">公告</button>
+            <button type="button" data-jump="world">新世界</button>
+            <button type="button" data-jump="private">私人收藏</button>
+            <button type="button" data-jump="backup">备份</button>
+            <button type="button" data-jump="system">系统</button>
+          </nav>
+          <form id="notice" class="settings-card full-settings-card admin-form" data-announcement-form>
             <div class="panel-heading compact-heading"><div><h2>临时公告</h2><p>前台只显示当前有效的一条纯文本公告，到期后自动下线。</p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
             <div class="form-grid two-columns">
               <label class="wide-field"><span>公告内容</span><textarea name="text" maxlength="240" rows="3" placeholder="例如：部分资源正在维护，预计今晚恢复。"></textarea><small><span data-announcement-count>0</span>/240，不支持 HTML。</small></label>
@@ -193,7 +206,7 @@
           </form>
 
           <div class="settings-column">
-            <form class="settings-card collection-settings-card admin-form" data-hidden-settings-form data-collection-id="new-world">
+            <form class="settings-card collection-settings-card admin-form" id="world" data-hidden-settings-form data-collection-id="new-world">
               <div class="panel-heading compact-heading"><div><h2>新世界设置</h2><p>更改入口信息和解锁口令。</p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
               <div class="form-grid two-columns">
                 <label><span>板块名称</span><input name="name" maxlength="30" required></label>
@@ -206,7 +219,7 @@
               <div class="settings-save-row"><span class="unsaved-indicator" data-unsaved-indicator hidden>尚未保存</span><button class="primary-button" type="submit"><i class="fas fa-save"></i><span>保存新世界设置</span></button></div>
             </form>
 
-            <section class="settings-card">
+            <section id="backup" class="settings-card">
               <div class="panel-heading compact-heading"><div><h2>数据备份</h2><p>导出全部分类、卡片、隐藏收藏设置和临时公告。备份含私人卡片，不含口令。</p></div></div>
               <div class="backup-actions">
                 <button class="secondary-button" type="button" data-export><i class="fas fa-download"></i><span>导出 JSON 备份</span></button>
@@ -217,7 +230,7 @@
           </div>
 
           <div class="settings-column">
-            <form class="settings-card collection-settings-card admin-form" data-hidden-settings-form data-collection-id="private-collection">
+            <form class="settings-card collection-settings-card admin-form" id="private" data-hidden-settings-form data-collection-id="private-collection">
             <div class="panel-heading compact-heading"><div><h2>私人收藏设置</h2><p>使用与新世界不同的独立入口暗号。</p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
             <div class="form-grid two-columns">
               <label><span>板块名称</span><input name="name" maxlength="30" required></label>
@@ -242,7 +255,7 @@
             </form>
           </div>
 
-          <section class="settings-card full-settings-card">
+          <section id="system" class="settings-card full-settings-card">
             <div class="panel-heading compact-heading"><div><h2>系统状态</h2><p>查看数据库版本、容量、写入保护和自动维护状态。</p></div></div>
             <ul class="status-list">
               <li><i class="fas fa-database"></i><span data-system-database>D1 数据库：正在读取状态</span></li>
@@ -352,7 +365,7 @@
       <div class="dialog-scroll form-grid">
         <label><span>分类名称</span><input name="name" maxlength="30" required></label>
         <label><span>分类 ID</span><input name="id" maxlength="64" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required><small>只使用英文小写字母、数字和连字符。</small></label>
-        <label><span>Font Awesome 图标</span><input name="icon" maxlength="64" placeholder="fa-link" required></label>
+        <label><span>分类图标</span><span class="icon-input"><input name="icon" maxlength="64" placeholder="fa-link" required><span data-icon-preview aria-hidden="true"></span></span><small>填写 Font Awesome 图标类名，例如 fa-link。</small></label>
         <label class="switch-control form-switch"><input type="checkbox" name="isVisible" checked><span>在前台分类栏显示</span></label>
       </div>
       <footer class="dialog-footer"><span class="unsaved-indicator" data-unsaved-indicator hidden>尚未保存</span><button class="secondary-button" type="button" data-close-dialog>取消</button><button class="primary-button" type="submit"><i class="fas fa-save"></i><span>保存分类</span></button></footer>
