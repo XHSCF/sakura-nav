@@ -39,7 +39,8 @@
     Object.freeze({ id: "sakura", name: "樱花粉", color: "#E784A6" }),
     Object.freeze({ id: "amber", name: "琥珀橙", color: "#E89A2E" }),
     Object.freeze({ id: "black-gold", name: "黑金色", color: "#C49A45" }),
-    Object.freeze({ id: "teal", name: "青绿色", color: "#089E98" })
+    Object.freeze({ id: "teal", name: "青绿色", color: "#089E98" }),
+    Object.freeze({ id: "coral", name: "珊瑚红", color: "#FF6B6B" })
   ]);
 
   function normalizeColorTheme(value) {

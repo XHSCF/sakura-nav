@@ -100,7 +100,8 @@ test("color themes include every requested palette and default to Apple blue", (
       ["sakura", "樱花粉", "#E784A6"],
       ["amber", "琥珀橙", "#E89A2E"],
       ["black-gold", "黑金色", "#C49A45"],
-      ["teal", "青绿色", "#089E98"]
+      ["teal", "青绿色", "#089E98"],
+      ["coral", "珊瑚红", "#FF6B6B"]
     ]
   );
   assert.equal(core.normalizeColorTheme(null), "default");
@@ -124,6 +125,9 @@ test("theme initialization applies saved and system preferences before paint", (
     return dataset;
   }
 
+  for (const { id } of core.colorThemes) {
+    assert.equal(initialize("dark", id, false).colorTheme, id);
+  }
   assert.deepEqual(initialize(null, null, true), { themeMode: "auto", theme: "dark", colorTheme: "default" });
   assert.deepEqual(initialize("light", "purple", true), { themeMode: "light", theme: "light", colorTheme: "purple" });
   assert.deepEqual(initialize("dark", "invalid", false), { themeMode: "dark", theme: "dark", colorTheme: "default" });

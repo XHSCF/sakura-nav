@@ -59,6 +59,8 @@
 :root[data-theme="dark"][data-color-theme="black-gold"] { --primary: #d9b866; --primary-strong: #f0d58d; --accent-foreground: #282116; }
 :root[data-color-theme="teal"] { --primary: #087e7a; --primary-strong: #05726e; --accent-foreground: #fff; }
 :root[data-theme="dark"][data-color-theme="teal"] { --primary: #55cdc7; --primary-strong: #8be1dc; --accent-foreground: #142523; }
+:root[data-color-theme="coral"] { --primary: #ff6b6b; --primary-strong: #af3037; --accent-foreground: #391315; }
+:root[data-theme="dark"][data-color-theme="coral"] { --primary: #ff8989; --primary-strong: #ffadad; --accent-foreground: #331516; }
 
 * { box-sizing: border-box; }
 html { min-width: 320px; background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -150,7 +152,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .color-theme-control { position: relative; display: flex; }
 .color-theme-panel { position: absolute; z-index: 40; top: calc(100% + 10px); right: 0; display: grid; width: min(300px, calc(100vw - 28px)); padding: 9px; border: 1px solid var(--line); border-radius: 18px; background: var(--popup-bg); box-shadow: var(--shadow); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; backdrop-filter: blur(24px) saturate(120%); -webkit-backdrop-filter: blur(24px) saturate(120%); }
 .color-theme-panel[hidden] { display: none; }
-.color-theme-option:first-child { grid-column: 1 / -1; }
 .color-theme-option { display: grid; min-height: 44px; align-items: center; padding: 8px 9px; border: 1px solid transparent; border-radius: 14px; color: var(--muted); background: transparent; font-size: 12px; font-weight: 720; text-align: left; grid-template-columns: 22px minmax(0, 1fr) 14px; gap: 8px; }
 .color-theme-option:hover, .color-theme-option:focus-visible, .color-theme-option.is-active { border-color: color-mix(in srgb, var(--primary) 42%, var(--line)); color: var(--primary-strong); background: color-mix(in srgb, var(--primary) 10%, var(--surface-solid)); outline: none; }
 .color-theme-option i { color: var(--primary-strong); font-size: 11px; text-align: center; }

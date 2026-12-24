@@ -234,6 +234,20 @@
   --accent-foreground: #142523;
 }
 
+:root[data-color-theme="coral"] {
+  --primary: #ff6b6b;
+  --primary-strong: #af3037;
+  --primary-fill-strong: #e24b51;
+  --accent-foreground: #391315;
+}
+
+:root[data-theme="dark"][data-color-theme="coral"] {
+  --primary: #ff8989;
+  --primary-strong: #ffadad;
+  --primary-fill-strong: #ffadad;
+  --accent-foreground: #331516;
+}
+
 *,
 *::before,
 *::after {
@@ -527,10 +541,6 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 
 .color-theme-panel[hidden] {
   display: none;
-}
-
-.color-theme-option:first-child {
-  grid-column: 1 / -1;
 }
 
 .color-theme-option {
