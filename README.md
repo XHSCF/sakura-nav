@@ -17,11 +17,11 @@
 <details>
 <summary>查看手机端浅色首页</summary>
 
-<img src="docs/screenshots/mobile-light.png" width="390" alt="手机端浅色首页，分类栏可横向滑动，卡片单列排列">
+<img src="docs/screenshots/mobile-light.jpg" width="390" alt="手机端浅色首页，分类栏可横向滑动，卡片单列排列">
 
 </details>
 
-截图使用仓库中的公开列表，实际收录以线上为准。
+截图取自线上首页，收录内容和站点数量可能随时更新。
 
 ## 数据与隐私
 

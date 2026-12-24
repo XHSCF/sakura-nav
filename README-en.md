@@ -17,11 +17,11 @@ I use this site to keep my bookmarks in one place. I can save a streaming site, 
 <details>
 <summary>View the mobile homepage in light mode</summary>
 
-<img src="docs/screenshots/mobile-light.png" width="390" alt="Mobile homepage in light mode with scrollable categories and a single column of cards">
+<img src="docs/screenshots/mobile-light.jpg" width="390" alt="Mobile homepage in light mode with scrollable categories and a single column of cards">
 
 </details>
 
-These previews use the public snapshot in this repository. The live list may differ.
+These screenshots show the live homepage. The listings and site counts may change.
 
 ## Data and privacy
 
