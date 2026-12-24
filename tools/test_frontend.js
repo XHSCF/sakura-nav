@@ -519,15 +519,27 @@ test("public styles keep a complete Android baseline without modern color mixing
   assert.notEqual(fallbackStart, -1);
   assert.notEqual(reducedTransparencyStart, -1);
   assert.match(fallback, /body\s*\{[^}]*background:\s*var\(--bg\);/s);
-  assert.match(fallback, /\.category-bar,\s*\.icon-button\s*\{[^}]*background:\s*var\(--glass-bg-fallback\);/s);
-  assert.match(fallback, /\.site-header::before\s*\{[^}]*background:\s*var\(--header-bg\);/s);
-  assert.match(fallback, /\.site-nav,[\s\S]*?\.color-theme-panel\s*\{[^}]*background:\s*var\(--surface-solid\);[^}]*box-shadow:\s*none;/s);
-  assert.match(fallback, /\.category-bar\s*\{[^}]*background:\s*var\(--category-track-bg-fallback\);[^}]*box-shadow:\s*var\(--category-track-shadow\);/s);
-  assert.match(fallback, /\.segmented-indicator\s*\{[^}]*border-color:\s*var\(--category-track-border\);[^}]*background:\s*var\(--category-selected-bg-fallback\);[^}]*box-shadow:\s*none;/s);
+  const themes = [...stylesheet.matchAll(/(:root[^\n{]*) \{[^}]*?--primary: #(\w{6});/g)];
+  assert.equal(themes.length, 20);
+  for (const [, selector, hex] of themes) {
+    const dark = selector.includes('data-theme="dark"');
+    const base = Buffer.from(dark ? "16181f" : "ffffff", "hex");
+    const mix = weight => Buffer.from(hex, "hex").map((channel, i) =>
+      Math.round((channel * weight + base[i] * (100 - weight)) / 100)).toString("hex");
+    const start = fallback.indexOf(selector + " {");
+    assert.notEqual(start, -1);
+    const rule = fallback.slice(start, fallback.indexOf("}", start));
+    const weights = dark ? [16, 23, 30, 18] : [12, 18, 24, 10];
+    ["action-bg", "action-bg-hover", "action-bg-active", "category-selected-bg"].forEach((key, i) => {
+      assert.ok(rule.includes("--" + key + ": #" + mix(weights[i]) + ";"), selector + " " + key);
+    });
+  }
+  assert.doesNotMatch(fallback, /\.segmented-indicator|\.site-header::before|\.category-bar\s*\{/);
   assert.match(fallback, /\.access-notice\s*\{[^}]*border-color:\s*var\(--notice-border\);[^}]*background:\s*var\(--notice-bg\);[^}]*box-shadow:\s*none;/s);
-  assert.match(fallback, /\.site-card-action\s*\{[^}]*border:\s*0;[^}]*background:\s*var\(--control-bg\);[^}]*box-shadow:\s*none;/s);
+  assert.match(stylesheet, /\.site-card-action\s*\{[^}]*background:\s*var\(--action-bg\);/s);
+  assert.doesNotMatch(fallback, /\.site-card-action\s*\{/);
   assert.match(fallback, /\.site-card-link\s*\{[^}]*border-color:\s*var\(--card-border\);[^}]*background:\s*var\(--card-bg\);[^}]*box-shadow:\s*var\(--card-shadow\);/s);
-  assert.match(fallback, /\.site-card-link::after,[\s\S]*?\.category-bar \.filter-chip\s*\{[^}]*color:\s*var\(--muted\);/s);
+  assert.match(fallback, /\.category-bar \.filter-chip\s*\{ color: var\(--text\);/);
   assert.match(fallback, /--category-icon-bg:\s*var\(--surface-soft\);[^}]*--category-icon-border:\s*var\(--layer-border\);/s);
 });
 
@@ -644,8 +656,8 @@ test("search and categories use a compact Telegram-style hierarchy", () => {
   assert.match(homepage, /class="container category-summary"[\s\S]*data-search-result/);
   assert.match(homepage, /<h2 id="collection-title">网站分类<\/h2>/);
   assert.match(stylesheet, /\.search-wrap\s*\{[^}]*max-width:\s*1040px;/s);
-  assert.match(stylesheet, /:root\s*\{[^}]*--search-bg:\s*#fcfcff;[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.82\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 10%, var\(--surface-solid\)\);[^}]*--category-selected-bg-fallback:\s*#e2e2e5;[^}]*--notice-bg:\s*#f2f3f8;[^}]*--control-surface-shadow:\s*0 3px 14px rgba\(45, 38, 77, 0\.04\);/s);
-  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--search-bg:\s*#191b24;[^}]*--category-track-bg:\s*rgba\(22, 24, 31, 0\.86\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 18%, var\(--card-bg\)\);[^}]*--category-selected-bg-fallback:\s*#444446;[^}]*--notice-bg:\s*var\(--card-bg\);[^}]*--control-surface-shadow:\s*none;/s);
+  assert.match(stylesheet, /:root\s*\{[^}]*--search-bg:\s*#fcfcff;[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.82\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 10%, var\(--surface-solid\)\);[^}]*--notice-bg:\s*#f2f3f8;[^}]*--control-surface-shadow:\s*0 3px 14px rgba\(45, 38, 77, 0\.04\);/s);
+  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--search-bg:\s*#191b24;[^}]*--category-track-bg:\s*rgba\(22, 24, 31, 0\.86\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 18%, var\(--card-bg\)\);[^}]*--notice-bg:\s*var\(--card-bg\);[^}]*--control-surface-shadow:\s*none;/s);
   assert.match(stylesheet, /@media not all and \(prefers-reduced-transparency: reduce\)\s*\{\s*\.search-input\s*\{[^}]*--search-blur: 18px;[^}]*background: var\(--search-glass\);[^}]*-webkit-backdrop-filter: blur\(var\(--search-blur\)\);[^}]*backdrop-filter: blur\(var\(--search-blur\)\);/);
   assert.match(stylesheet, /@media \(max-width: 768px\)\s*\{\s*\.search-input\s*\{\s*--search-blur: 12px;/);
   assert.match(stylesheet, /\.search-input:focus\s*\{[^}]*background: var\(--search-glass-focus\);/);
@@ -692,7 +704,7 @@ test("the public access notice stays compact and responds to available width", (
   const homepage = fs.readFileSync(path.join(repositoryRoot, "index.html"), "utf8");
   const stylesheet = fs.readFileSync(path.join(repositoryRoot, "assets/css/sakura.css"), "utf8");
 
-  assert.match(homepage, /class="access-notice access-notice--compact"[^>]*data-access-notice>[\s\S]*?class="fas fa-info-circle access-notice-icon"[\s\S]*?class="access-notice-copy"[\s\S]*?class="access-notice-item">部分站点可能受网络环境或失效影响，可尝试使用代理访问；本站仅提供导航，请勿轻信第三方广告，并自行判断内容风险。<\/span>/);
+  assert.match(homepage, /class="access-notice access-notice--compact"[^>]*data-access-notice>[\s\S]*?class="fas fa-info-circle access-notice-icon"[\s\S]*?class="access-notice-copy"[\s\S]*?class="access-notice-item">部分站点可能受网络环境或失效影响，可尝试使用代理访问；本站仅提供导航，请勿轻信第三方广告，<span class="notice-ending">并自行判断内容风险。<\/span><\/span>/);
   assert.equal((homepage.match(/access-notice-icon/g) || []).length, 1);
   assert.equal((homepage.match(/access-notice-item/g) || []).length, 1);
   assert.match(stylesheet, /\.access-notice\s*\{[^}]*border:\s*1px solid var\(--notice-border\);[^}]*background:\s*var\(--notice-bg\);[^}]*box-shadow:\s*none;/s);
