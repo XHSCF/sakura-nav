@@ -428,12 +428,12 @@ test("all normal and hidden cards render actions with the expected visit behavio
   assert.match(application, /let newBadge = null;[\s\S]*newBadge\.textContent = "NEW";[\s\S]*titleRow\.appendChild\(title\);\s*if \(newBadge\) titleRow\.appendChild\(newBadge\);\s*copy\.append\(titleRow, description\)/);
   assert.doesNotMatch(application, /cardBody\.appendChild\(newBadge\)/);
   assert.doesNotMatch(application, /meta\.appendChild\(newBadge\)/);
-  assert.match(stylesheet, /\.site-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);/s);
-  assert.match(stylesheet, /\.site-card-link\s*\{[^}]*min-height:\s*136px;[^}]*align-items:\s*center;[^}]*padding:\s*16px;/s);
+  assert.match(stylesheet, /\.site-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);[^}]*gap:\s*12px;/s);
+  assert.match(stylesheet, /\.site-card-link\s*\{[^}]*min-height:\s*116px;[^}]*align-items:\s*center;[^}]*padding:\s*12px 16px;/s);
   assert.match(stylesheet, /\.site-card-link\s*\{[^}]*border:\s*1px solid var\(--card-border\);[^}]*background:\s*var\(--card-bg\);[^}]*box-shadow:\s*var\(--card-shadow\);/s);
   assert.doesNotMatch(stylesheet, /\.site-card-link\s*\{[^}]*transition:\s*background-color/s);
   assert.doesNotMatch(stylesheet, /\.site-card-link\s*\{[^}]*box-shadow:\s*0 1px 0/s);
-  assert.match(stylesheet, /@media \(max-width:\s*470px\)[\s\S]*?\.site-grid\s*\{[^}]*gap:\s*12px;[^}]*\}\s*\.site-card-link\s*\{[^}]*min-height:\s*112px;/);
+  assert.match(stylesheet, /@media \(max-width:\s*470px\)[\s\S]*?\.site-grid\s*\{[^}]*gap:\s*10px;[^}]*\}\s*\.site-card-link\s*\{[^}]*min-height:\s*104px;/);
   assert.match(stylesheet, /\.site-card-copy\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 0;[^}]*justify-content:\s*center;[^}]*flex-direction:\s*column;[^}]*padding-right:\s*100px;/s);
   assert.match(stylesheet, /\.site-card-actions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*16px;[^}]*width:\s*92px;[^}]*flex-direction:\s*column;[^}]*gap:\s*7px;[^}]*transform:\s*translateY\(-50%\);/s);
   assert.match(stylesheet, /\.site-card-action\s*\{[^}]*min-height:\s*36px;[^}]*border-radius:\s*999px;[^}]*font-size:\s*12px;/s);
@@ -443,7 +443,9 @@ test("all normal and hidden cards render actions with the expected visit behavio
   assert.match(stylesheet, /\.site-icon\s*\{[^}]*flex:\s*0 0 64px;[^}]*width:\s*64px;[^}]*height:\s*64px;[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/s);
   assert.match(stylesheet, /\.site-icon i\s*\{[^}]*font-size:\s*40px;/s);
   assert.match(stylesheet, /\.site-card-title\s*\{[^}]*display:\s*-webkit-box;[^}]*font-size:\s*18px;[^}]*font-weight:\s*760;[^}]*-webkit-line-clamp:\s*2;/s);
-  assert.match(stylesheet, /\.site-card-description\s*\{[^}]*min-height:\s*2\.84em;[^}]*color:\s*color-mix\(in srgb, var\(--text\) 76%, var\(--muted\)\);[^}]*font-size:\s*15px;[^}]*font-weight:\s*480;[^}]*-webkit-line-clamp:\s*2;/s);
+  assert.match(stylesheet, /@media \(max-width:\s*1050px\)[\s\S]*?\.site-card-link\s*\{[^}]*min-height:\s*112px;/);
+  assert.doesNotMatch(stylesheet, /\.site-card-description\s*\{[^}]*min-height:/);
+  assert.match(stylesheet, /\.site-card-description\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--text\) 76%, var\(--muted\)\);[^}]*font-size:\s*15px;[^}]*font-weight:\s*480;[^}]*-webkit-line-clamp:\s*2;/s);
   assert.match(stylesheet, /@media \(hover:\s*hover\) and \(pointer:\s*fine\)\s*\{[\s\S]*?\.site-card-link:hover \.site-icon\s*\{[^}]*translate3d\(0, -2px, 0\) rotate\(-4deg\) scale\(1\.07\);/);
   assert.match(stylesheet, /\.site-card-link\.is-icon-pressed \.site-icon,[\s\S]*?\.site-card-link:active \.site-icon\s*\{[^}]*translate3d\(0, -1px, 0\) rotate\(-4deg\) scale\(1\.07\);[^}]*transition-duration:\s*120ms;/s);
   assert.match(application, /function pressCardIcon\(event\)[\s\S]*event\.target\.closest\?\.\("\.site-card-link"\)[\s\S]*cardBody\.classList\.add\("is-icon-pressed"\)/);
@@ -457,7 +459,7 @@ test("all normal and hidden cards render actions with the expected visit behavio
   assert.doesNotMatch(stylesheet, /\.site-card-link:hover\s*\{[^}]*background:/s);
   assert.match(stylesheet, /\.site-card-link:active\s*\{[^}]*transform:\s*none;/s);
   assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.site-card-actions\s*\{[^}]*right:\s*14px;[^}]*width:\s*88px;[\s\S]*?\.site-card-copy\s*\{[^}]*padding-right:\s*94px;[\s\S]*?\.site-card-title\s*\{[^}]*font-size:\s*17px;[\s\S]*?\.site-card-description\s*\{[^}]*font-size:\s*14px;[\s\S]*?\.site-icon\s*\{[^}]*flex-basis:\s*60px;[^}]*width:\s*60px;[^}]*height:\s*60px;/);
-  assert.match(stylesheet, /@media \(max-width:\s*470px\)[\s\S]*?\.site-card-link\s*\{[^}]*gap:\s*10px;[^}]*padding:\s*12px;[\s\S]*?\.site-card-actions\s*\{[^}]*width:\s*76px;[\s\S]*?\.site-card-copy\s*\{[^}]*padding-right:\s*84px;[\s\S]*?\.site-icon\s*\{[^}]*flex-basis:\s*52px;/);
+  assert.match(stylesheet, /@media \(max-width:\s*470px\)[\s\S]*?\.site-card-link\s*\{[^}]*gap:\s*10px;[^}]*padding:\s*8px 12px;[\s\S]*?\.site-card-actions\s*\{[^}]*width:\s*76px;[\s\S]*?\.site-card-copy\s*\{[^}]*padding-right:\s*84px;[\s\S]*?\.site-icon\s*\{[^}]*flex-basis:\s*52px;/);
   assert.match(stylesheet, /@media \(max-width:\s*350px\)[\s\S]*?\.site-card-actions\s*\{[^}]*width:\s*70px;[\s\S]*?\.site-card-copy\s*\{[^}]*padding-right:\s*78px;[\s\S]*?\.site-icon\s*\{[^}]*flex-basis:\s*48px;/);
   assert.doesNotMatch(application, /sakura-favorites|favorite-button|favorite-order|scheduleFavoriteFocus|toggleFavorite|moveFavorite/);
   assert.doesNotMatch(stylesheet, /favorite-button|favorite-order|has-order-controls|--favorite-foreground/);
