@@ -556,7 +556,18 @@
     return true;
   }
 
-  function showLogin(message = "", tone = "error") {
+  const passwordToggle = loginForm.querySelector("[data-password-toggle]");
+  function setPasswordVisible(visible) {
+    loginForm.elements.password.type = visible ? "text" : "password";
+    passwordToggle.setAttribute("aria-pressed", String(visible));
+    passwordToggle.querySelector("i").className = visible ? "fas fa-eye-slash" : "fas fa-eye";
+  }
+  passwordToggle.addEventListener("click", () => setPasswordVisible(loginForm.elements.password.type === "password"));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) setPasswordVisible(false);
+  });
+
+  function showLogin(message = "") {
     hiddenSettingsForms.forEach(form => {
       form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
     });
@@ -574,8 +585,8 @@
     loginPage.hidden = false;
     loginError.hidden = !message;
     loginError.textContent = message;
-    loginError.dataset.tone = tone;
-    loginForm?.querySelector("[name='username']")?.focus();
+    setPasswordVisible(false);
+    if (window.matchMedia("(pointer: fine)").matches) loginForm.elements.username.focus({ preventScroll: true });
   }
 
   function showApp() {
@@ -1834,7 +1845,12 @@
     event.preventDefault();
     loginError.hidden = true;
     const button = loginForm.querySelector("button[type='submit']");
+    if (button.disabled) return;
+    setPasswordVisible(false);
+    passwordToggle.disabled = true;
     button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    button.querySelector("span").textContent = "登录中…";
     try {
       const { payload } = await api("/api/admin/login", { method: "POST", body: {
         username: loginForm.elements.username.value,
@@ -1850,15 +1866,22 @@
     } catch (error) {
       showLogin(error.message);
     } finally {
+      passwordToggle.disabled = false;
+      button.removeAttribute("aria-busy");
+      button.querySelector("span").textContent = "登录";
       button.disabled = false;
     }
   });
 
   document.querySelector("[data-logout]")?.addEventListener("click", async () => {
     if (hasUnsavedChanges() && !(await confirmAction("放弃未保存修改", "退出后台会丢失尚未保存的修改，确定退出吗？"))) return;
-    try { await api("/api/admin/logout", { method: "POST" }); } catch (_) { /* Cookie is cleared by re-login if needed. */ }
+    let logoutFailed = false;
+    try { await api("/api/admin/logout", { method: "POST" }); } catch (error) {
+      logoutFailed = error.status !== 401;
+    }
     clearSessionDraft();
-    showLogin("已安全退出后台。", "status");
+    showLogin(logoutFailed ? "未能确认退出，请检查网络并刷新页面确认登录状态。" : "");
+    if (!logoutFailed) showToast("已安全退出后台。");
   });
   setupAdminThemeControls();
   document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => selectTab(button.dataset.tab)));

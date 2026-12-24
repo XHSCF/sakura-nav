@@ -188,8 +188,13 @@ test("admin login card uses a compact neutral panel and flat theme controls", ()
   const css = fs.readFileSync(path.join(root, "admin", "admin.css"), "utf8");
   const application = fs.readFileSync(path.join(root, "admin", "admin.js"), "utf8");
   assert.match(css, /\.login-card\s*\{[^}]*width:\s*min\(420px, 100%\);[^}]*padding:\s*30px;[^}]*background:\s*var\(--login-surface\);[^}]*box-shadow:\s*var\(--login-shadow\);/s);
-  assert.match(css, /\.login-form \.primary-button\s*\{[^}]*border:\s*0;[^}]*background:\s*color-mix\(in srgb, var\(--primary\) 13%, var\(--login-surface\)\);[^}]*box-shadow:\s*none;[^}]*transform:\s*none;/s);
+  assert.match(css, /\.login-form \.primary-button\s*\{[^}]*border:\s*0;[^}]*background:\s*color-mix\(in srgb, var\(--primary\) 22%, var\(--login-surface\)\);[^}]*box-shadow:\s*none;[^}]*transform:\s*none;/s);
   assert.match(css, /@media \(max-width: 680px\)[\s\S]*?\.login-page\s*\{[^}]*padding:\s*16px;[\s\S]*?\.login-card\s*\{[^}]*padding:\s*24px 20px;/s);
-  assert.match(application, /function showLogin\(message = "", tone = "error"\)[\s\S]*loginError\.dataset\.tone = tone;/);
-  assert.match(application, /showLogin\("已安全退出后台。", "status"\)/);
+  const html = fs.readFileSync(path.join(root, "admin", "index.html"), "utf8");
+  const login = html.match(/<main class="login-page"[\s\S]*?<\/main>/)[0];
+  assert.doesNotMatch(login, /隐藏收藏|数据备份/);
+  assert.match(login, /id="login-password"[^>]*type="password"[^>]*autocomplete="current-password"/);
+  assert.match(login, /type="button" data-password-toggle[^>]*aria-controls="login-password"/);
+  assert.match(application, /setPasswordVisible\(false\);\s*passwordToggle.disabled = true/);
+  assert.match(application, /if \(!logoutFailed\) showToast\("已安全退出后台。"\)/);
 });

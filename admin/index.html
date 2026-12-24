@@ -27,22 +27,25 @@
         <img src="../assets/images/icons/sakura-icon.png" alt="" width="42" height="42">
         <span>SAKURA导航</span>
       </a>
-      <div class="login-copy">
-        <span class="eyebrow">内容管理</span>
-        <h1 id="login-title">管理后台</h1>
-        <p>登录后管理卡片、分类、隐藏收藏和数据备份。</p>
-      </div>
-      <form class="admin-form login-form" data-login-form>
-        <label>
-          <span>管理员账号</span>
-          <input name="username" autocomplete="username" maxlength="80" required autofocus>
-        </label>
-        <label>
-          <span>管理员密码</span>
-          <input name="password" type="password" autocomplete="current-password" maxlength="256" required>
-        </label>
+      <h1 id="login-title">管理后台</h1>
+      <form class="admin-form login-form" data-login-form method="post">
+        <div class="login-field">
+          <label for="login-account">管理员账号</label>
+          <div class="login-control">
+            <i class="fas fa-user" aria-hidden="true"></i>
+            <input id="login-account" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="请输入账号" maxlength="80" required>
+          </div>
+        </div>
+        <div class="login-field">
+          <label for="login-password">管理员密码</label>
+          <div class="login-control">
+            <i class="fas fa-lock" aria-hidden="true"></i>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" placeholder="请输入密码" maxlength="256" required>
+            <button type="button" data-password-toggle aria-label="显示密码" aria-controls="login-password" aria-pressed="false"><i class="fas fa-eye" aria-hidden="true"></i></button>
+          </div>
+        </div>
         <p class="form-error" data-login-error role="alert" hidden></p>
-        <button class="primary-button full-button" type="submit"><i class="fas fa-sign-in-alt" aria-hidden="true"></i><span>登录后台</span></button>
+        <button class="primary-button full-button" type="submit"><span aria-live="polite">登录</span></button>
       </form>
       <a class="quiet-link" href="../"><i class="fas fa-arrow-left" aria-hidden="true"></i> 返回网站首页</a>
     </section>
