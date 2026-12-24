@@ -442,6 +442,8 @@ test("all normal and hidden cards render actions with the expected visit behavio
   assert.doesNotMatch(stylesheet, /\.site-card-new\s*\{[^}]*position:\s*absolute/s);
   assert.match(stylesheet, /\.site-icon\s*\{[^}]*flex:\s*0 0 64px;[^}]*width:\s*64px;[^}]*height:\s*64px;[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/s);
   assert.match(stylesheet, /\.site-icon i\s*\{[^}]*font-size:\s*40px;/s);
+  assert.match(stylesheet, /:root\[data-theme="dark"\] \.site-icon i\s*\{[^}]*font-size:\s*34px;[^}]*color:\s*color-mix\(in srgb, var\(--primary\) 78%, var\(--text\)\);/);
+  assert.match(stylesheet, /:root\[data-theme="dark"\] \.site-card-description\s*\{[^}]*color:\s*#aeb1c1;/);
   assert.match(stylesheet, /\.site-card-title\s*\{[^}]*display:\s*-webkit-box;[^}]*font-size:\s*18px;[^}]*font-weight:\s*760;[^}]*-webkit-line-clamp:\s*2;/s);
   assert.match(stylesheet, /@media \(max-width:\s*1050px\)[\s\S]*?\.site-card-link\s*\{[^}]*min-height:\s*112px;/);
   assert.doesNotMatch(stylesheet, /\.site-card-description\s*\{[^}]*min-height:/);
@@ -487,7 +489,7 @@ test("navigation controls use lightweight Liquid Glass with accessible fallbacks
   assert.match(stylesheet, /:root\s*\{[^}]*--glass-bg:\s*rgba\(255, 255, 255, 0\.58\);[^}]*--glass-border:[^}]*--glass-shadow:/s);
   assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--glass-bg:\s*rgba\(33, 36, 49, 0\.6\);[^}]*--glass-border:[^}]*--glass-shadow:/s);
   assert.match(stylesheet, /:root\s*\{[^}]*--layer-border:\s*rgba\(37, 35, 56, 0\.14\);[^}]*--card-bg:\s*#ffffff;[^}]*--card-border:\s*rgba\(37, 35, 56, 0\.06\);[^}]*--card-shadow:\s*0 8px 24px rgba\(37, 35, 56, 0\.06\);[^}]*--control-bg:/s);
-  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--card-bg:\s*#2c2c2e;[^}]*--card-border:\s*rgba\(255, 255, 255, 0\.04\);[^}]*--card-shadow:\s*none;/s);
+  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--card-bg:\s*#16181f;[^}]*--card-border:\s*rgba\(255, 255, 255, 0\.09\);[^}]*--card-shadow:\s*none;/s);
   assert.match(stylesheet, /:root\s*\{[^}]*--header-bg:\s*rgba\(247, 248, 250, 0\.97\);[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.82\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-track-border:\s*rgba\(37, 35, 56, 0\.1\);[^}]*--category-track-shadow:[^}]*--category-selected-bg:\s*rgba\(226, 226, 229, 0\.9\);/s);
   assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--header-bg:\s*rgba\(15, 16, 21, 0\.97\);[^}]*--category-track-bg:\s*rgba\(24, 24, 27, 0\.84\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-track-border:\s*rgba\(255, 255, 255, 0\.12\);[^}]*--category-selected-bg:\s*rgba\(255, 255, 255, 0\.13\);/s);
   assert.match(stylesheet, /\.site-header\s*\{[^}]*border-bottom:\s*1px solid var\(--layer-border\);/);
@@ -639,7 +641,7 @@ test("search and categories use a compact Telegram-style hierarchy", () => {
   assert.match(homepage, /<h2 id="collection-title">网站分类<\/h2>/);
   assert.match(stylesheet, /\.search-wrap\s*\{[^}]*max-width:\s*1040px;/s);
   assert.match(stylesheet, /:root\s*\{[^}]*--search-bg:\s*#e8e8ea;[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.82\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-selected-bg:\s*rgba\(226, 226, 229, 0\.9\);[^}]*--category-selected-bg-fallback:\s*#e2e2e5;[^}]*--notice-bg:\s*#ededef;[^}]*--control-surface-shadow:\s*0 6px 18px rgba\(45, 38, 77, 0\.05\);/s);
-  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--search-bg:\s*#2c2c2e;[^}]*--category-track-bg:\s*rgba\(24, 24, 27, 0\.84\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-selected-bg:\s*rgba\(255, 255, 255, 0\.13\);[^}]*--category-selected-bg-fallback:\s*#444446;[^}]*--notice-bg:\s*#242426;[^}]*--control-surface-shadow:\s*none;/s);
+  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--search-bg:\s*#2c2c2e;[^}]*--category-track-bg:\s*rgba\(24, 24, 27, 0\.84\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-selected-bg:\s*rgba\(255, 255, 255, 0\.13\);[^}]*--category-selected-bg-fallback:\s*#444446;[^}]*--notice-bg:\s*var\(--card-bg\);[^}]*--control-surface-shadow:\s*none;/s);
   assert.match(stylesheet, /\.search-input\s*\{[^}]*height:\s*56px;[^}]*border:\s*1px solid var\(--layer-border\);[^}]*background:\s*var\(--search-bg\);[^}]*box-shadow:\s*var\(--control-surface-shadow\);/s);
   assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.search-input\s*\{[^}]*height:\s*50px;[^}]*font-size:\s*16px;/);
   assert.match(stylesheet, /\.category-slider\s*\{[^}]*width:\s*min\(100%, 1040px\);/s);

@@ -92,8 +92,8 @@
   --glass-highlight: rgba(255, 255, 255, 0.12);
   --glass-shadow: 0 12px 34px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   --layer-border: rgba(229, 224, 255, 0.14);
-  --card-bg: #2c2c2e;
-  --card-border: rgba(255, 255, 255, 0.04);
+  --card-bg: #16181f;
+  --card-border: rgba(255, 255, 255, 0.09);
   --card-shadow: none;
   --control-bg: rgba(33, 36, 49, 0.94);
   --control-bg-hover: #292d38;
@@ -113,7 +113,7 @@
   --category-selected-bg: rgba(255, 255, 255, 0.13);
   --category-selected-bg-fallback: #444446;
   --category-selected-border: rgba(255, 255, 255, 0.13);
-  --notice-bg: #242426;
+  --notice-bg: var(--card-bg);
   --notice-border: rgba(255, 255, 255, 0.06);
   --control-surface-shadow: none;
   --progress-track: rgba(229, 224, 255, 0.16);
@@ -1577,6 +1577,15 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   line-height: 1.42;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+:root[data-theme="dark"] .site-icon i {
+  font-size: 34px;
+  color: color-mix(in srgb, var(--primary) 78%, var(--text));
+}
+
+:root[data-theme="dark"] .site-card-description {
+  color: #aeb1c1;
 }
 
 .site-card-description:focus-visible {
