@@ -1011,9 +1011,13 @@
       syncContentUtilities();
       if (result) {
         const matchedCategories = new Set(sites.map((site) => site.category)).size;
-        result.textContent = state.terms.length || state.category !== "all" || state.view !== "all"
-          ? `找到 ${sites.length} / ${data.sites.length} 个站点 · 涉及 ${matchedCategories} 个板块`
-          : `${data.sites.length} 个站点 · ${data.categories.length} 个分类`;
+        if (state.terms.length || state.category !== "all" || state.view !== "all") {
+          const count = document.createElement("strong");
+          count.textContent = sites.length;
+          result.replaceChildren("找到 ", count, ` / ${data.sites.length} 个站点 · 涉及 ${matchedCategories} 个板块`);
+        } else {
+          result.textContent = `${data.sites.length} 个站点 · ${data.categories.length} 个分类`;
+        }
       }
     }
 
