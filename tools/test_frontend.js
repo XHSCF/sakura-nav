@@ -527,7 +527,7 @@ test("public styles keep a complete Android baseline without modern color mixing
   assert.match(fallback, /\.access-notice\s*\{[^}]*border-color:\s*var\(--notice-border\);[^}]*background:\s*var\(--notice-bg\);[^}]*box-shadow:\s*none;/s);
   assert.match(fallback, /\.site-card-action\s*\{[^}]*border:\s*0;[^}]*background:\s*var\(--control-bg\);[^}]*box-shadow:\s*none;/s);
   assert.match(fallback, /\.site-card-link\s*\{[^}]*border-color:\s*var\(--card-border\);[^}]*background:\s*var\(--card-bg\);[^}]*box-shadow:\s*var\(--card-shadow\);/s);
-  assert.match(fallback, /\.search-input::placeholder,[\s\S]*?\.category-bar \.filter-chip\s*\{[^}]*color:\s*var\(--muted\);/s);
+  assert.match(fallback, /\.site-card-link::after,[\s\S]*?\.category-bar \.filter-chip\s*\{[^}]*color:\s*var\(--muted\);/s);
   assert.match(fallback, /--category-icon-bg:\s*var\(--surface-soft\);[^}]*--category-icon-border:\s*var\(--layer-border\);/s);
 });
 
@@ -644,9 +644,13 @@ test("search and categories use a compact Telegram-style hierarchy", () => {
   assert.match(homepage, /class="container category-summary"[\s\S]*data-search-result/);
   assert.match(homepage, /<h2 id="collection-title">网站分类<\/h2>/);
   assert.match(stylesheet, /\.search-wrap\s*\{[^}]*max-width:\s*1040px;/s);
-  assert.match(stylesheet, /:root\s*\{[^}]*--search-bg:\s*#e8e8ea;[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.82\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 10%, var\(--surface-solid\)\);[^}]*--category-selected-bg-fallback:\s*#e2e2e5;[^}]*--notice-bg:\s*#f2f3f8;[^}]*--control-surface-shadow:\s*0 6px 18px rgba\(45, 38, 77, 0\.05\);/s);
-  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--search-bg:\s*#2c2c2e;[^}]*--category-track-bg:\s*rgba\(22, 24, 31, 0\.86\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 18%, var\(--card-bg\)\);[^}]*--category-selected-bg-fallback:\s*#444446;[^}]*--notice-bg:\s*var\(--card-bg\);[^}]*--control-surface-shadow:\s*none;/s);
-  assert.match(stylesheet, /\.search-input\s*\{[^}]*height:\s*56px;[^}]*border:\s*1px solid var\(--layer-border\);[^}]*background:\s*var\(--search-bg\);[^}]*box-shadow:\s*var\(--control-surface-shadow\);/s);
+  assert.match(stylesheet, /:root\s*\{[^}]*--search-bg:\s*#fcfcff;[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.82\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 10%, var\(--surface-solid\)\);[^}]*--category-selected-bg-fallback:\s*#e2e2e5;[^}]*--notice-bg:\s*#f2f3f8;[^}]*--control-surface-shadow:\s*0 3px 14px rgba\(45, 38, 77, 0\.04\);/s);
+  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--search-bg:\s*#191b24;[^}]*--category-track-bg:\s*rgba\(22, 24, 31, 0\.86\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 18%, var\(--card-bg\)\);[^}]*--category-selected-bg-fallback:\s*#444446;[^}]*--notice-bg:\s*var\(--card-bg\);[^}]*--control-surface-shadow:\s*none;/s);
+  assert.match(stylesheet, /@media not all and \(prefers-reduced-transparency: reduce\)\s*\{\s*\.search-input\s*\{[^}]*--search-blur: 18px;[^}]*background: var\(--search-glass\);[^}]*-webkit-backdrop-filter: blur\(var\(--search-blur\)\);[^}]*backdrop-filter: blur\(var\(--search-blur\)\);/);
+  assert.match(stylesheet, /@media \(max-width: 768px\)\s*\{\s*\.search-input\s*\{\s*--search-blur: 12px;/);
+  assert.match(stylesheet, /\.search-input:focus\s*\{[^}]*background: var\(--search-glass-focus\);/);
+  assert.match(stylesheet, /\.search-input:focus\s*\{[^}]*border-color: color-mix\(in srgb, var\(--primary\)/);
+  assert.match(stylesheet, /\.search-input\s*\{[^}]*height:\s*56px;[^}]*border:\s*1px solid var\(--line\);[^}]*background:\s*var\(--search-bg\);[^}]*box-shadow:\s*var\(--control-surface-shadow\);/s);
   assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.search-input\s*\{[^}]*height:\s*50px;[^}]*font-size:\s*16px;/);
   assert.match(stylesheet, /\.category-slider\s*\{[^}]*width:\s*min\(100%, 1040px\);/s);
   assert.match(stylesheet, /\.category-bar\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*46px;[^}]*padding:\s*2px;/s);
