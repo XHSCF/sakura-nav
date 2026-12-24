@@ -677,7 +677,7 @@
     const privateType = document.querySelector("[data-site-private-type-filter]").value;
     const appStoreRegion = document.querySelector("[data-site-region-filter]").value;
     return state.data.sites.filter((site) => {
-      const searchable = [site.id, site.name, site.description, site.url, site.urlLabel, site.secondaryUrl, site.secondaryUrlLabel, site.privateType, privateTypeName(site.privateType), site.appStoreRegion, appStoreRegionNames[site.appStoreRegion], ...(site.keywords || [])].join(" ").toLocaleLowerCase("zh-CN");
+      const searchable = [site.id, site.name, site.description, site.url, site.singleLabel, site.urlLabel, site.secondaryUrl, site.secondaryUrlLabel, site.privateType, privateTypeName(site.privateType), site.appStoreRegion, appStoreRegionNames[site.appStoreRegion], ...(site.keywords || [])].join(" ").toLocaleLowerCase("zh-CN");
       return (!query || searchable.includes(query))
         && (category === "all" || site.category === category)
         && (visibility === "all" || (visibility === "public" ? !site.isHidden : site.hiddenCollectionId === visibility))
@@ -719,7 +719,7 @@
       const iconWrap = createElement("span", "site-cell-icon");
       iconWrap.appendChild(icon(categoryIcon(site)));
       const copy = createElement("div", "site-cell-copy");
-      copy.append(createElement("strong", "", site.name), createElement("span", "", `${site.id} · ${site.url}`));
+      copy.append(createElement("strong", "", site.name), createElement("span", "", `${site.id} · ${site.copyText ? "复制文本" : site.url}`));
       siteWrap.append(iconWrap, copy);
       siteCell.appendChild(siteWrap);
 
@@ -1326,8 +1326,12 @@
       fields.id.value = duplicate ? nextUniqueId(`${site.id}-copy`) : site.id;
       fields.description.value = site.description;
       fields.category.value = site.category || state.data.categories[0]?.id || "";
-      fields.url.value = site.url;
-      fields.urlLabel.value = site.urlLabel || "";
+      fields.url.value = site.url || "";
+      fields.primaryKind.value = site.copyText ? "copy" : "link";
+      fields.secondaryKind.value = site.secondaryCopyText ? "copy" : "link";
+      fields.copyText.value = site.copyText || "";
+      fields.secondaryCopyText.value = site.secondaryCopyText || "";
+      fields.urlLabel.value = site.urlLabel || site.singleLabel || "";
       fields.secondaryUrl.value = site.secondaryUrl || "";
       fields.secondaryUrlLabel.value = site.secondaryUrlLabel || "";
       fields.keywords.value = (site.keywords || []).join(", ");
@@ -1343,6 +1347,20 @@
     window.setTimeout(() => fields.name.focus(), 0);
   }
 
+  function buttonConfigs(fields) {
+    const dual = fields.cardType.value === "dual";
+    const kinds = [fields.primaryKind, fields.secondaryKind];
+    return kinds.map((kind, i) => {
+      const copy = kind.value === "copy";
+      const name = i ? fields.secondaryUrlLabel : fields.urlLabel;
+      const url = i ? fields.secondaryUrl : fields.url;
+      const text = i ? fields.secondaryCopyText : fields.copyText;
+      let fallback = copy ? "点击复制" : "点击进入";
+      if (dual && kinds[0].value === kinds[1].value) fallback = (copy ? "复制" : "入口") + (i ? "二" : "一");
+      return { copy, name, url, text, fallback, label: name.value.trim() || fallback };
+    });
+  }
+
   function updateSiteFormVisibility() {
     const fields = siteForm.elements;
     const hidden = fields.location.value !== "public";
@@ -1355,12 +1373,19 @@
     document.querySelector("[data-dual-fields]").hidden = !dual;
     fields.category.required = !hidden;
     fields.privateType.required = privateCollection;
-    fields.urlLabel.required = dual;
-    if (!dual) {
-      fields.urlLabel.value = "";
-      fields.secondaryUrl.value = "";
-      fields.secondaryUrlLabel.value = "";
-    }
+    const configs = buttonConfigs(fields);
+    configs.forEach(({ copy, url, text, name, fallback }, i) => {
+      const active = !i || dual;
+      url.closest("label").hidden = copy;
+      text.closest("label").hidden = !copy;
+      url.disabled = !active || copy;
+      text.disabled = !active || !copy;
+      url.required = !i && !copy;
+      text.required = active && copy;
+      name.placeholder = fallback;
+      text.setCustomValidity(active && copy && !text.value.trim() ? "请输入复制内容" : "");
+    });
+    siteForm.querySelector("[data-copy-warning]").hidden = !configs.some((item, i) => item.copy && (!i || dual));
     if (!privateCollection) {
       fields.appStoreRegion.value = "";
     } else if (fields.privateType.value !== "app") {
@@ -1385,11 +1410,14 @@
     preview?.classList.toggle("is-unavailable", fields.maintenanceStatus.value === "unavailable");
     const actions = document.querySelector("[data-preview-actions]");
     actions.replaceChildren();
-    if (fields.cardType.value === "dual") {
-      actions.append(createElement("span", "", fields.urlLabel.value.trim() || "按钮一"), createElement("span", "", fields.secondaryUrl.value.trim() && fields.secondaryUrlLabel.value.trim() ? fields.secondaryUrlLabel.value.trim() : "暂无"));
-    } else {
-      actions.appendChild(createElement("span", "", "点击进入"));
-    }
+    buttonConfigs(fields).forEach(({ copy, label, url }, i) => {
+      if (i && fields.cardType.value !== "dual") return;
+      const action = createElement("span", "", i && !copy && !url.value.trim() ? "暂无" : label);
+      const icon = createElement("i", copy ? "fas fa-copy" : "fas fa-external-link-alt");
+      icon.setAttribute("aria-hidden", "true");
+      action.prepend(icon);
+      actions.appendChild(action);
+    });
     schedulePreviewFitCheck();
   }
 
@@ -1415,7 +1443,9 @@
     const fields = siteForm.elements;
     const dual = fields.cardType.value === "dual";
     const hidden = fields.location.value !== "public";
-    const secondaryUrl = dual ? fields.secondaryUrl.value.trim() : "";
+    const [first, second] = buttonConfigs(fields);
+    const secondaryUrl = dual && !second.copy ? second.url.value.trim() : "";
+    const secondaryCopyText = dual && second.copy ? second.text.value : null;
     return {
       id: state.editingSiteId || fields.id.value,
       name: fields.name.value,
@@ -1425,10 +1455,13 @@
       hiddenCollectionId: hidden ? fields.location.value : null,
       privateType: fields.location.value === "private-collection" ? fields.privateType.value : null,
       appStoreRegion: fields.location.value === "private-collection" && fields.privateType.value === "app" ? fields.appStoreRegion.value || null : null,
-      url: fields.url.value,
-      urlLabel: dual ? fields.urlLabel.value : null,
+      url: first.copy ? null : first.url.value,
+      copyText: first.copy ? first.text.value : null,
+      singleLabel: dual ? null : first.name.value.trim() || null,
+      urlLabel: dual ? first.label : null,
       secondaryUrl: secondaryUrl || null,
-      secondaryUrlLabel: secondaryUrl ? fields.secondaryUrlLabel.value : null,
+      secondaryCopyText,
+      secondaryUrlLabel: secondaryUrl || secondaryCopyText ? second.label : null,
       keywords: fields.keywords.value.split(/[,，\n]/).map((value) => value.trim()).filter(Boolean),
       addedAt: hidden ? null : fields.addedAt.value,
       sortOrder: state.editingSiteId ? state.data.sites.find((site) => site.id === state.editingSiteId)?.sortOrder || 0 : 9999,
@@ -1525,7 +1558,7 @@
           try { parsed = new URL(value); } catch (_) { throw new Error(`第 ${number} 条链接格式不正确。`); }
           if (!new Set(["http:", "https:"]).has(parsed.protocol)) throw new Error(`第 ${number} 条链接必须使用 HTTP(S)。`);
         });
-        if ((row.secondaryUrl && !row.secondaryUrlLabel) || (!row.secondaryUrl && row.secondaryUrlLabel)) throw new Error(`第 ${number} 条第二按钮名称和链接必须同时填写。`);
+        if (Boolean(row.secondaryUrl || row.secondaryCopyText) !== Boolean(row.secondaryUrlLabel)) throw new Error(`第 ${number} 条第二按钮名称和链接必须同时填写。`);
         const nameKey = String(row.name).trim().toLocaleLowerCase("zh-CN");
         if (knownIds.has(row.id) || knownNames.has(nameKey)) throw new Error(`第 ${number} 条 ID 或名称与现有卡片重复。`);
         if (urls.some((url) => knownUrls.has(url))) throw new Error(`第 ${number} 条链接与现有卡片重复。`);
@@ -1559,7 +1592,7 @@
       const categoryText = site.isHidden ? [hiddenCollectionById(site.hiddenCollectionId || "new-world")?.name || "隐藏收藏", ...privateDetails].join(" · ") : categoryById(site.category)?.name || site.category;
       const category = createElement("td", "", categoryText);
       category.dataset.label = "位置";
-      const buttons = createElement("td", "", site.secondaryUrl ? "双按钮" : "单按钮");
+      const buttons = createElement("td", "", site.urlLabel ? "双按钮" : "单按钮");
       buttons.dataset.label = "按钮";
       const status = createElement("td", "", `${site.status === "draft" ? "草稿" : "发布"} · ${{ review: "待复查", unavailable: "临时失效" }[site.maintenanceStatus] || "正常"}`);
       status.dataset.label = "状态";
@@ -1857,14 +1890,14 @@
       const idHelp = siteForm.querySelector("[data-id-help]");
       if (idHelp) idHelp.textContent = "已手动修改，创建后将保持不变。";
     }
-    if (!state.editingSiteId && !state.idTouched && (event.target === fields.name || event.target === fields.url)) {
-      const generated = adminCore?.preferredSiteId(fields.name.value, fields.url.value) || "";
+    if (!state.editingSiteId && !state.idTouched && (event.target === fields.name || event.target === fields.url || event.target === fields.primaryKind)) {
+      const generated = adminCore?.preferredSiteId(fields.name.value, fields.primaryKind.value === "copy" ? "" : fields.url.value) || (fields.primaryKind.value === "copy" ? "copy" : "");
       fields.id.value = nextUniqueId(generated);
       const idHelp = siteForm.querySelector("[data-id-help]");
       if (idHelp) idHelp.textContent = generated ? "已自动生成，可在保存前修改；创建后保持不变。" : "填写名称和网址后将自动生成。";
     }
-    if ([fields.cardType, ...siteForm.elements.location].includes(event.target)) updateSiteFormVisibility();
-    if (event.target === fields.secondaryUrl && !fields.secondaryUrl.value) fields.secondaryUrlLabel.value = "";
+    if ([...fields.cardType, ...siteForm.elements.location].includes(event.target)) updateSiteFormVisibility();
+    if (event.target === fields.copyText || event.target === fields.secondaryCopyText) event.target.setCustomValidity(event.target.value.trim() ? "" : "请输入复制内容");
     updateCardPreview();
   });
   siteForm?.addEventListener("change", () => { updateSiteFormVisibility(); updateCardPreview(); });

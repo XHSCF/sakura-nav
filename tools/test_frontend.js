@@ -7,6 +7,22 @@ const path = require("node:path");
 const vm = require("node:vm");
 const core = require("../assets/js/sakura-core.js");
 
+test("copy actions preserve whitespace, custom single labels and both button orders", () => {
+  const text = "  第一行\n<配置> & 'x'  ";
+  const url = "https://example.test/";
+  assert.deepEqual(core.siteActions({ copyText: text }), [{ label: "点击复制", copyText: text }]);
+  assert.deepEqual(core.siteActions({ url, singleLabel: "官网" }), [{ label: "官网", url }]);
+  for (const first of [{ url }, { copyText: text }]) {
+    for (const second of [{ secondaryUrl: url + "2" }, { secondaryCopyText: text }]) {
+      const actions = core.siteActions({ ...first, ...second, urlLabel: "甲", secondaryUrlLabel: "乙" });
+      assert.deepEqual(actions[0], { label: "甲", ...first });
+      assert.equal(actions[1].label, "乙");
+      assert.equal(actions[1].copyText, second.secondaryCopyText);
+      assert.equal(actions[1].url, second.secondaryUrl);
+    }
+  }
+});
+
 const repositoryRoot = path.resolve(__dirname, "..");
 
 test("public search ranks literal names above keywords and category aliases", () => {
@@ -422,7 +438,7 @@ test("maintenance states, private click counting and temporary announcements are
   assert.match(application, /function reportSiteClick\(siteId\)[\s\S]*"\.\/api\/public\/click"[\s\S]*keepalive: true[\s\S]*JSON\.stringify\(\{ siteId \}\)/);
   assert.doesNotMatch(application, /reportSiteClick\([^)]*,/);
   assert.match(application, /site\.maintenanceStatus === "review" \? "待复查" : "临时失效"/);
-  assert.match(application, /document\.createElement\(site\.maintenanceStatus === "unavailable" \? "span" : "a"\)/);
+  assert.match(application, /document\.createElement\(site\.maintenanceStatus === "unavailable" \? "span" : action\.copyText \? "button" : "a"\)/);
   assert.match(application, /actionLink\.setAttribute\("aria-disabled", "true"\)/);
   assert.match(stylesheet, /\.site-announcement\s*\{[^}]*width:\s*fit-content;[^}]*max-width:\s*min\(100%, 920px\);/s);
   assert.match(stylesheet, /\.site-card-action\.is-disabled,[\s\S]*cursor:\s*not-allowed;/);

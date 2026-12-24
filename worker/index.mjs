@@ -421,6 +421,17 @@ export function validateCategoryPayload(payload) {
   };
 }
 
+// Longer than the legacy 20-character label limit, so a label cannot forge metadata.
+// Keep actual URLs in their indexed columns for existing duplicate checks.
+const ACTION_TAG = "sakura:card-actions:v1:";
+function copyValue(value, url) {
+  if (value == null) return null;
+  if (typeof value !== "string" || !value.trim() || value.length > 10000 || url) {
+    throw new ApiError("复制内容须为 1–10000 个字符，且不能同时填写链接。");
+  }
+  return value;
+}
+
 export function validateSitePayload(payload, categoryIds = new Set(), hiddenCollectionIds = new Set(["new-world"]), { allowLegacyPrivateType = true } = {}) {
   const hidden = payload?.isHidden === true;
   const category = hidden ? null : validateId(payload?.category, "所属分类");
@@ -438,14 +449,18 @@ export function validateSitePayload(payload, categoryIds = new Set(), hiddenColl
   const appStoreRegion = hiddenCollectionId === "private-collection" && privateType === "app" ? optionalString(payload?.appStoreRegion, 10) : null;
   if (appStoreRegion && !appStoreRegions.has(appStoreRegion)) throw new ApiError("App Store 地区只允许选择国区或美区。");
   if ((hiddenCollectionId !== "private-collection" || privateType !== "app") && payload?.appStoreRegion != null) throw new ApiError("只有私人收藏中的已购应用可以设置 App Store 地区。");
+  const copyText = copyValue(payload?.copyText, payload?.url);
+  const secondaryCopyText = copyValue(payload?.secondaryCopyText, payload?.secondaryUrl);
+  const singleLabel = optionalString(payload?.singleLabel, 20);
   const urlLabel = optionalString(payload?.urlLabel, 20);
+  if (singleLabel && urlLabel) throw new ApiError("单按钮不能同时设置双按钮名称。");
   const secondaryUrl = validateUrl(payload?.secondaryUrl, "第二个按钮链接", true);
   const secondaryUrlLabel = optionalString(payload?.secondaryUrlLabel, 20);
-  if ((secondaryUrl && !secondaryUrlLabel) || (!secondaryUrl && secondaryUrlLabel)) {
+  if (Boolean(secondaryUrl || secondaryCopyText) !== Boolean(secondaryUrlLabel)) {
     throw new ApiError("第二个按钮的名称和链接必须同时填写。 ");
   }
-  if (secondaryUrl && !urlLabel) throw new ApiError("双按钮卡片必须填写第一个按钮名称。");
-  const url = validateUrl(payload?.url, "第一个按钮链接");
+  if ((secondaryUrl || secondaryCopyText) && !urlLabel) throw new ApiError("双按钮卡片必须填写第一个按钮名称。");
+  const url = copyText ? "" : validateUrl(payload?.url, "第一个按钮链接");
   if (secondaryUrl === url) throw new ApiError("两个按钮不能使用相同链接。");
   if (secondaryUrlLabel && secondaryUrlLabel === urlLabel) throw new ApiError("两个按钮不能使用相同名称。");
   const status = payload?.status ?? "published";
@@ -463,6 +478,9 @@ export function validateSitePayload(payload, categoryIds = new Set(), hiddenColl
     appStoreRegion,
     url,
     urlLabel,
+    singleLabel,
+    copyText,
+    secondaryCopyText,
     secondaryUrl,
     secondaryUrlLabel,
     keywords: validateKeywords(payload?.keywords),
@@ -491,7 +509,13 @@ function rowToSite(row) {
       if (row.app_store_region) site.appStoreRegion = row.app_store_region;
     }
   }
-  if (row.primary_label) site.urlLabel = row.primary_label;
+  if (row.primary_label?.startsWith(ACTION_TAG)) {
+    const meta = JSON.parse(row.primary_label.slice(ACTION_TAG.length));
+    for (const key of ["singleLabel", "urlLabel", "copyText", "secondaryCopyText", "secondaryUrlLabel"]) {
+      if (meta[key]) site[key] = meta[key];
+    }
+    if (site.copyText) delete site.url;
+  } else if (row.primary_label) site.urlLabel = row.primary_label;
   if (row.secondary_url && row.secondary_label) {
     site.secondaryUrl = row.secondary_url;
     site.secondaryUrlLabel = row.secondary_label;
@@ -781,9 +805,13 @@ async function ensureCategoryUnique(env, category, excludedId = "") {
 }
 
 function siteStatement(env, site, update = false, originalId = site.id) {
+  const { singleLabel, urlLabel, copyText, secondaryCopyText, secondaryUrlLabel } = site;
+  const label = singleLabel || copyText || secondaryCopyText
+    ? ACTION_TAG + JSON.stringify({ singleLabel, urlLabel, copyText, secondaryCopyText, secondaryUrlLabel })
+    : urlLabel;
   const values = [
-    site.name, site.description, site.category, site.isHidden ? 1 : 0, site.hiddenCollectionId, site.privateType, site.appStoreRegion, site.url, site.urlLabel,
-    site.secondaryUrl, site.secondaryUrlLabel, JSON.stringify(site.keywords), site.addedAt,
+    site.name, site.description, site.category, site.isHidden ? 1 : 0, site.hiddenCollectionId, site.privateType, site.appStoreRegion, site.url, label,
+    site.secondaryUrl, site.secondaryUrl ? site.secondaryUrlLabel : null, JSON.stringify(site.keywords), site.addedAt,
     site.sortOrder, site.status, site.maintenanceStatus
   ];
   if (update) {

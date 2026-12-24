@@ -762,3 +762,46 @@ test("scheduled maintenance removes expired operational rows without touching re
     contentVersions: 0
   });
 });
+
+
+test("copy and link actions round trip through D1 without a schema change", async () => {
+  const module = await workerPromise;
+  const env = {
+    DB: new TestD1Database(),
+    ASSETS: { fetch: async () => new Response("asset") },
+    ADMIN_USERNAME: "admin",
+    ADMIN_PASSWORD: "correct horse battery staple",
+    ADMIN_SESSION_SECRET: "a-test-session-secret-that-is-longer-than-32-characters",
+    PUBLIC_CLICK_LIMIT_PER_MINUTE: "60"
+  };
+  const loginResponse = await module.default.fetch(request("/api/admin/login", {
+    method: "POST", body: { username: "admin", password: "correct horse battery staple" }
+  }), env);
+  const login = await loginResponse.json();
+  const cookie = loginResponse.headers.get("Set-Cookie").split(";", 1)[0];
+  const initial = (await (await module.default.fetch(request("/api/admin/data", { cookie }), env)).json()).data;
+  const base = { category: "tools", description: "测试按钮", addedAt: "2026-08-25" };
+  const text = "  第一行\n<配置> & 'x'  ";
+  const cases = [
+    { copyText: text, singleLabel: "复制规则" },
+    { url: "https://example.test/home", singleLabel: "官网" },
+    { urlLabel: "甲", copyText: text, secondaryUrl: "https://example.test/two", secondaryUrlLabel: "乙" },
+    { urlLabel: "甲", url: "https://example.test/one", secondaryCopyText: text, secondaryUrlLabel: "乙" },
+    { urlLabel: "甲", copyText: text, secondaryCopyText: "第二份", secondaryUrlLabel: "乙" }
+  ];
+  const sites = cases.map((item, i) => ({ ...base, id: "action-" + i, name: "按钮" + i, ...item }));
+  const response = await module.default.fetch(request("/api/admin/sites/batch", {
+    method: "POST", body: { sites }, cookie, csrf: login.csrf, revision: initial.revision
+  }), env);
+  assert.equal(response.status, 201);
+  const feed = await (await module.default.fetch(request("/api/public/data"), env)).json();
+  for (const site of sites) {
+    const stored = feed.data.sites.find(item => item.id === site.id);
+    for (const field of ["url", "singleLabel", "copyText", "urlLabel", "secondaryUrl", "secondaryCopyText", "secondaryUrlLabel"]) {
+      assert.equal(stored[field], site[field]);
+    }
+  }
+  for (const invalid of [{ copyText: " " }, { copyText: "x".repeat(10001) }, { copyText: text, url: "https://example.test/" }, { copyText: text, secondaryCopyText: text }]) {
+    assert.throws(() => module.validateSitePayload({ ...sites[0], ...invalid }, new Set(["tools"])));
+  }
+});

@@ -8,7 +8,7 @@ from pathlib import Path
 TARGET = Path(__file__).resolve().parents[1] / "assets/js/sites-data.js"
 FEED = "https://skrto.top/api/public/data"
 CATEGORY = ("id", "name", "icon")
-SITE = ("id", "name", "url", "urlLabel", "secondaryUrl", "secondaryUrlLabel",
+SITE = ("id", "name", "url", "copyText", "singleLabel", "urlLabel", "secondaryUrl", "secondaryCopyText", "secondaryUrlLabel",
         "description", "category", "keywords", "addedAt", "maintenanceStatus")
 
 
@@ -32,6 +32,9 @@ def serialize(rows, fields, required):
             # The backup requires a keyword. The name is already searchable online.
             raw = [row["name"]] if key == "keywords" and row[key] == [] else row[key]
             value = json.dumps(raw, ensure_ascii=False).replace("<", "\\u003c")
+            if key in ("copyText", "secondaryCopyText"):
+                # Prevent snippets from being parsed as extra properties by snapshot tools.
+                value = value.replace("{", "\\u007b").replace("}", "\\u007d").replace(":", "\\u003a")
             parts.append(f"{key}: {value}")
         lines.append("    { " + ", ".join(parts) + " }")
     return ",\n".join(lines), seen
@@ -42,8 +45,12 @@ def snapshot(payload):
         raise ValueError("公开接口返回失败")
     data = payload["data"]
     categories, ids = serialize(data["categories"], CATEGORY, set(CATEGORY))
-    sites, _ = serialize(data["sites"], SITE, {"id", "name", "url", "description", "category", "keywords"})
+    sites, _ = serialize(data["sites"], SITE, {"id", "name", "description", "category", "keywords"})
     for site in data["sites"]:
+        if ("url" in site) == ("copyText" in site) or ("secondaryUrl" in site and "secondaryCopyText" in site):
+            raise ValueError("每个按钮仅允许一种行为")
+        if any(len(site.get(key, "")) > 10000 for key in ("copyText", "secondaryCopyText")):
+            raise ValueError("复制文本过长")
         words = site["keywords"]
         if site["category"] not in ids or not isinstance(words, list) or not all(
                 isinstance(word, str) and word.strip() for word in words):

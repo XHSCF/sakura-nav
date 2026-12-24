@@ -805,13 +805,50 @@
         const actions = document.createElement("div");
         actions.className = "site-card-actions";
         cardActions.forEach((action) => {
-          const actionLink = document.createElement(site.maintenanceStatus === "unavailable" ? "span" : "a");
+          const actionLink = document.createElement(site.maintenanceStatus === "unavailable" ? "span" : action.copyText ? "button" : "a");
           actionLink.className = "site-card-action";
-          actionLink.textContent = action.label;
+          const label = document.createElement("span");
+          label.textContent = action.label;
+          const icon = document.createElement("i");
+          icon.className = action.copyText ? "fas fa-copy" : "fas fa-external-link-alt";
+          icon.setAttribute("aria-hidden", "true");
+          actionLink.append(icon, label);
+          actionLink.title = action.label;
           if (site.maintenanceStatus === "unavailable") {
             actionLink.classList.add("is-disabled");
             actionLink.setAttribute("aria-disabled", "true");
             actionLink.setAttribute("title", "该链接当前临时失效");
+          } else if (action.copyText) {
+            actionLink.type = "button";
+            actionLink.setAttribute("aria-live", "polite");
+            let feedback;
+            actionLink.addEventListener("click", async () => {
+              clearTimeout(feedback);
+              try {
+                await navigator.clipboard.writeText(action.copyText);
+              } catch {
+                // A prompt is single-line and would strip line breaks from configuration files.
+                const dialog = document.createElement("dialog");
+                dialog.className = "manual-copy";
+                const text = document.createElement("textarea");
+                text.readOnly = true;
+                text.value = action.copyText;
+                text.setAttribute("aria-label", "待复制文本");
+                const close = document.createElement("button");
+                close.type = "button";
+                close.textContent = "关闭";
+                close.addEventListener("click", () => dialog.close());
+                dialog.addEventListener("close", () => dialog.remove(), { once: true });
+                dialog.append("浏览器未允许自动复制，请手动复制。", text, close);
+                document.body.append(dialog);
+                dialog.showModal();
+                text.select();
+                return;
+              }
+              label.textContent = "已复制 ✓";
+              feedback = setTimeout(() => { label.textContent = action.label; }, 1500);
+              if (!hiddenCard) { trackVisit(site.id); reportSiteClick(site.id); }
+            });
           } else {
             actionLink.href = action.url;
             actionLink.target = "_blank";

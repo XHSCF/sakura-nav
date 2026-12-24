@@ -60,18 +60,17 @@
   }
 
   function siteActions(site) {
-    if (typeof site?.url !== "string" || !site.url.trim()) return [];
-    if (typeof site.urlLabel !== "string" || !site.urlLabel.trim()) {
-      return [{ label: "点击进入", url: site.url }];
-    }
-    const hasSecondaryAction = [site.secondaryUrl, site.secondaryUrlLabel]
-      .every((value) => typeof value === "string" && value.trim());
-    return [
-      { label: site.urlLabel, url: site.url },
-      hasSecondaryAction
+    const primary = site?.copyText
+      ? { label: site.urlLabel || site.singleLabel || "点击复制", copyText: site.copyText }
+      : { label: site?.urlLabel || site?.singleLabel || "点击进入", url: site?.url };
+    if (!primary.copyText && !primary.url?.trim()) return [];
+    if (!site.urlLabel?.trim()) return [primary];
+    const secondary = site.secondaryCopyText
+      ? { label: site.secondaryUrlLabel || "点击复制", copyText: site.secondaryCopyText }
+      : site.secondaryUrl?.trim() && site.secondaryUrlLabel?.trim()
         ? { label: site.secondaryUrlLabel, url: site.secondaryUrl }
-        : { label: "暂无", url: "./404.html" }
-    ];
+        : { label: "暂无", url: "./404.html" };
+    return [primary, secondary];
   }
 
   function hasDualLinks(site) {
@@ -107,6 +106,7 @@
       shortDescriptions.get(site.description),
       site.url,
       site.urlLabel,
+      site.singleLabel,
       site.secondaryUrl,
       site.secondaryUrlLabel,
       ...siteActions(site).flatMap((action) => [action.label, action.url]),

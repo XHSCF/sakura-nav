@@ -340,7 +340,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .preview-copy p { display: -webkit-box; min-height: 42px; margin: 5px 0 3px; overflow: hidden; color: var(--muted); font-size: 14px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .preview-copy small { color: var(--primary-strong); font-size: 10px; font-weight: 750; }
 .preview-actions { display: grid; gap: 7px; }
-.preview-actions span { display: grid; min-height: 36px; place-items: center; padding: 7px; border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--line)); border-radius: 999px; color: var(--primary-strong); background: var(--primary-soft); font-size: 11px; font-weight: 780; text-align: center; }
+.preview-actions span { display: flex; min-height: 36px; align-items: center; justify-content: center; padding: 7px; border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--line)); border-radius: 999px; color: var(--primary-strong); background: var(--primary-soft); font-size: 11px; font-weight: 780; text-align: center; }
 .unsaved-indicator { display: inline-flex; min-height: 28px; align-items: center; padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--line)); border-radius: 999px; color: var(--primary-strong); background: var(--primary-soft); font-size: 10.5px; font-weight: 760; }
 .unsaved-indicator[hidden] { display: none; }
 .settings-save-row { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
@@ -1165,3 +1165,15 @@ dialog .toast { bottom: 88px; }
     dialog:not([open])::backdrop { opacity: 0; pointer-events: none; }
   }
 }
+
+.action-editors { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:16px; margin-top:16px; }
+.action-editor { min-width:0; margin:0; padding:16px; border:1px solid var(--line); border-radius:16px; }
+.action-editor:not([hidden]) { display:grid; align-content:start; gap:14px; }
+.action-editor legend { padding:0 6px; font-weight:700; }
+.action-editor textarea { resize:vertical; font-family:monospace; }
+[data-copy-warning] { color:var(--muted); font-size:13px; }
+@media (prefers-reduced-motion:no-preference) {
+  .action-editor:not([hidden]), .action-editor label:not([hidden]) { animation:admin-enter .18s var(--ease-out); }
+}
+
+[data-preview-actions] i { margin-inline-end: 4px; font-size: .82em; }

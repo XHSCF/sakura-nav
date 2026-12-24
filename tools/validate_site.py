@@ -49,7 +49,7 @@ REQUIRED_FILES = (
     "tools/test_frontend.js",
 )
 LOCAL_REF_RE = re.compile(r"(?:src|href)\s*=\s*[\"']([^\"']+)[\"']", re.I)
-SITE_RE = re.compile(r"\{(?=[^{}]*\bid:\s*\")[^{}]*\burl:\s*\"[^{}]+?\bcategory:\s*\"[^{}]+?\}")
+SITE_RE = re.compile(r"\{(?=[^{}]*\bid:\s*\")[^{}]*\b(?:url|copyText):\s*\"[^{}]+?\bcategory:\s*\"[^{}]+?\}")
 CATEGORY_RE = re.compile(
     r"\{(?=[^{}]*\bid:\s*\"[a-z0-9-]+\")(?=[^{}]*\bname:\s*\"[^\"]+\")[^{}]*\}"
 )
@@ -291,28 +291,39 @@ def validate() -> tuple[list[str], list[str]]:
         names: list[str] = []
         for block in sites:
             values = {name: field(block, name) for name in ("id", "name", "url", "description", "category")}
+            primary_copy = bool(field(block, "copyText"))
+            if primary_copy and values["url"]:
+                errors.append("第一个按钮不能同时复制和跳转")
             for name, value in values.items():
+                if name == "url" and primary_copy:
+                    continue
                 if not value:
                     identity = values.get("id") or values.get("name") or "未知"
                     errors.append(f"网站数据必填字段为空：{identity} / {name}")
             site_id = values["id"]
             ids.append(site_id)
-            urls.append(values["url"])
+            if not primary_copy:
+                urls.append(values["url"])
             names.append(values["name"].casefold())
             if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", site_id):
                 errors.append(f"网站 id 格式无效：{site_id or '空值'}")
-            try:
-                parsed_url = urlsplit(values["url"])
-                if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
-                    errors.append(f"网站 {site_id} 的 URL 必须是完整 HTTP(S) 地址：{values['url']}")
-                elif parsed_url.username or parsed_url.password:
-                    errors.append(f"网站 {site_id} 的 URL 不得包含认证信息")
-                normalized_urls.append(normalized_url_key(values["url"]))
-            except ValueError:
-                errors.append(f"网站 {site_id} 的 URL 无法解析：{values['url']}")
+            if not primary_copy:
+                try:
+                    parsed_url = urlsplit(values["url"])
+                    if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+                        errors.append(f"网站 {site_id} 的 URL 必须是完整 HTTP(S) 地址：{values['url']}")
+                    elif parsed_url.username or parsed_url.password:
+                        errors.append(f"网站 {site_id} 的 URL 不得包含认证信息")
+                    normalized_urls.append(normalized_url_key(values["url"]))
+                except ValueError:
+                    errors.append(f"网站 {site_id} 的 URL 无法解析：{values['url']}")
             dual_values = {name: field(block, name) for name in ("urlLabel", "secondaryUrl", "secondaryUrlLabel")}
             has_url_label = bool(re.search(r"\burlLabel\s*:", block))
-            secondary_fields = {"secondaryUrl", "secondaryUrlLabel"}
+            secondary_copy = bool(field(block, "secondaryCopyText"))
+            if secondary_copy and field(block, "secondaryUrl"):
+                errors.append("第二个按钮不能同时复制和跳转")
+            dual_values["secondaryCopyText"] = field(block, "secondaryCopyText")
+            secondary_fields = {"secondaryCopyText" if secondary_copy else "secondaryUrl", "secondaryUrlLabel"}
             secondary_fields_present = {
                 name for name in secondary_fields
                 if re.search(rf"\b{re.escape(name)}\s*:", block)
@@ -332,7 +343,7 @@ def validate() -> tuple[list[str], list[str]]:
                 secondary_url = dual_values["secondaryUrl"]
                 primary_normalized = ""
                 secondary_normalized = ""
-                if secondary_fields_present == secondary_fields:
+                if not secondary_copy and secondary_fields_present == secondary_fields:
                     try:
                         parsed_secondary_url = urlsplit(secondary_url)
                         if parsed_secondary_url.scheme not in {"http", "https"} or not parsed_secondary_url.hostname:
