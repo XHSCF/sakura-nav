@@ -94,13 +94,13 @@ test("color themes include every requested palette and default to Apple blue", (
     [
       ["default", "默认", "#007AFF"],
       ["miku", "初音绿", "#39C5BB"],
-      ["purple", "经典紫", "#7565D9"],
-      ["ocean", "海洋蓝", "#2484E4"],
+      ["purple", "星芋紫", "#8875E8"],
+      ["ocean", "海洋蓝", "#00A6D6"],
       ["apple", "苹果绿", "#34C759"],
-      ["sakura", "樱花粉", "#E784A6"],
-      ["amber", "琥珀橙", "#E89A2E"],
-      ["black-gold", "黑金色", "#C49A45"],
-      ["teal", "青绿色", "#089E98"],
+      ["sakura", "樱花粉", "#F080A5"],
+      ["amber", "琥珀橙", "#F5A524"],
+      ["black-gold", "香槟金", "#C6A15B"],
+      ["teal", "翡翠绿", "#168F78"],
       ["coral", "珊瑚红", "#FF6B6B"]
     ]
   );

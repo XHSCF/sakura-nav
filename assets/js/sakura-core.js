@@ -33,13 +33,13 @@
   const colorThemes = Object.freeze([
     Object.freeze({ id: "default", name: "默认", color: "#007AFF" }),
     Object.freeze({ id: "miku", name: "初音绿", color: "#39C5BB" }),
-    Object.freeze({ id: "purple", name: "经典紫", color: "#7565D9" }),
-    Object.freeze({ id: "ocean", name: "海洋蓝", color: "#2484E4" }),
+    Object.freeze({ id: "purple", name: "星芋紫", color: "#8875E8" }),
+    Object.freeze({ id: "ocean", name: "海洋蓝", color: "#00A6D6" }),
     Object.freeze({ id: "apple", name: "苹果绿", color: "#34C759" }),
-    Object.freeze({ id: "sakura", name: "樱花粉", color: "#E784A6" }),
-    Object.freeze({ id: "amber", name: "琥珀橙", color: "#E89A2E" }),
-    Object.freeze({ id: "black-gold", name: "黑金色", color: "#C49A45" }),
-    Object.freeze({ id: "teal", name: "青绿色", color: "#089E98" }),
+    Object.freeze({ id: "sakura", name: "樱花粉", color: "#F080A5" }),
+    Object.freeze({ id: "amber", name: "琥珀橙", color: "#F5A524" }),
+    Object.freeze({ id: "black-gold", name: "香槟金", color: "#C6A15B" }),
+    Object.freeze({ id: "teal", name: "翡翠绿", color: "#168F78" }),
     Object.freeze({ id: "coral", name: "珊瑚红", color: "#FF6B6B" })
   ]);
 
