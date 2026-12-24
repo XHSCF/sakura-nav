@@ -32,7 +32,7 @@ def serialize(rows, fields, required):
             # The backup requires a keyword. The name is already searchable online.
             raw = [row["name"]] if key == "keywords" and row[key] == [] else row[key]
             value = json.dumps(raw, ensure_ascii=False).replace("<", "\\u003c")
-            if key in ("copyText", "secondaryCopyText"):
+            if key in ("copyText", "secondaryCopyText", "singleLabel", "urlLabel", "secondaryUrlLabel"):
                 # Prevent snippets from being parsed as extra properties by snapshot tools.
                 value = value.replace("{", "\\u007b").replace("}", "\\u007d").replace(":", "\\u003a")
             parts.append(f"{key}: {value}")
@@ -49,6 +49,11 @@ def snapshot(payload):
     for site in data["sites"]:
         if ("url" in site) == ("copyText" in site) or ("secondaryUrl" in site and "secondaryCopyText" in site):
             raise ValueError("每个按钮仅允许一种行为")
+        secondary = "secondaryUrl" in site or "secondaryCopyText" in site
+        if secondary != ("secondaryUrlLabel" in site) or (secondary and "urlLabel" not in site):
+            raise ValueError("双按钮名称或操作内容不完整")
+        if "singleLabel" in site and "urlLabel" in site:
+            raise ValueError("单按钮与双按钮名称不能同时填写")
         if any(len(site.get(key, "")) > 10000 for key in ("copyText", "secondaryCopyText")):
             raise ValueError("复制文本过长")
         words = site["keywords"]

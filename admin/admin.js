@@ -1552,13 +1552,20 @@
         if (row.hiddenCollectionId !== "private-collection" && row.privateType != null) throw new Error(`第 ${number} 条只有私人收藏可设置私人类型。`);
         if (row.hiddenCollectionId !== "private-collection" && row.appStoreRegion != null) throw new Error(`第 ${number} 条只有私人收藏应用可设置 App Store 地区。`);
         if (row.appStoreRegion != null && (row.privateType !== "app" || !new Set(["cn", "us"]).has(row.appStoreRegion))) throw new Error(`第 ${number} 条 App Store 地区不正确。`);
+        for (const [url, text] of [[row.url, row.copyText], [row.secondaryUrl, row.secondaryCopyText]]) {
+          if (text != null && (url || typeof text !== "string" || !text.trim() || text.length > 10000)) {
+            throw new Error(`第 ${number} 条复制内容须为 1–10000 个字符，且不能同时填写链接。`);
+          }
+        }
+        if (!row.url && !row.copyText) throw new Error(`第 ${number} 条缺少第一个按钮的链接或复制内容。`);
+        if (row.singleLabel && row.urlLabel) throw new Error(`第 ${number} 条不能同时填写单按钮和双按钮名称。`);
         const urls = [row.url, row.secondaryUrl].filter(Boolean);
         urls.forEach((value) => {
           let parsed;
           try { parsed = new URL(value); } catch (_) { throw new Error(`第 ${number} 条链接格式不正确。`); }
           if (!new Set(["http:", "https:"]).has(parsed.protocol)) throw new Error(`第 ${number} 条链接必须使用 HTTP(S)。`);
         });
-        if (Boolean(row.secondaryUrl || row.secondaryCopyText) !== Boolean(row.secondaryUrlLabel)) throw new Error(`第 ${number} 条第二按钮名称和链接必须同时填写。`);
+        if (Boolean(row.secondaryUrl || row.secondaryCopyText) !== Boolean(row.secondaryUrlLabel) || (row.secondaryUrlLabel && !row.urlLabel)) throw new Error(`第 ${number} 条设置第二个按钮时请填写两个按钮名称及对应的链接或复制内容。`);
         const nameKey = String(row.name).trim().toLocaleLowerCase("zh-CN");
         if (knownIds.has(row.id) || knownNames.has(nameKey)) throw new Error(`第 ${number} 条 ID 或名称与现有卡片重复。`);
         if (urls.some((url) => knownUrls.has(url))) throw new Error(`第 ${number} 条链接与现有卡片重复。`);

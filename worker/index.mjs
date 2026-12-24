@@ -457,7 +457,7 @@ export function validateSitePayload(payload, categoryIds = new Set(), hiddenColl
   const secondaryUrl = validateUrl(payload?.secondaryUrl, "第二个按钮链接", true);
   const secondaryUrlLabel = optionalString(payload?.secondaryUrlLabel, 20);
   if (Boolean(secondaryUrl || secondaryCopyText) !== Boolean(secondaryUrlLabel)) {
-    throw new ApiError("第二个按钮的名称和链接必须同时填写。 ");
+    throw new ApiError("第二个按钮的名称和操作内容必须同时填写。");
   }
   if ((secondaryUrl || secondaryCopyText) && !urlLabel) throw new ApiError("双按钮卡片必须填写第一个按钮名称。");
   const url = copyText ? "" : validateUrl(payload?.url, "第一个按钮链接");

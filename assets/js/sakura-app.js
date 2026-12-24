@@ -824,12 +824,16 @@
             let feedback;
             actionLink.addEventListener("click", async () => {
               clearTimeout(feedback);
+              label.textContent = action.label;
               try {
                 await navigator.clipboard.writeText(action.copyText);
               } catch {
+                // A clipboard permission prompt may outlive the card or the unlocked session.
+                if (!actionLink.isConnected || document.querySelector(".manual-copy[open]")) return;
                 // A prompt is single-line and would strip line breaks from configuration files.
                 const dialog = document.createElement("dialog");
                 dialog.className = "manual-copy";
+                dialog.setAttribute("aria-label", "手动复制");
                 const text = document.createElement("textarea");
                 text.readOnly = true;
                 text.value = action.copyText;
@@ -840,7 +844,8 @@
                 close.addEventListener("click", () => dialog.close());
                 dialog.addEventListener("close", () => dialog.remove(), { once: true });
                 dialog.append("浏览器未允许自动复制，请手动复制。", text, close);
-                document.body.append(dialog);
+                // Removing the private card on lock also removes its manual copy dialog.
+                article.append(dialog);
                 dialog.showModal();
                 text.select();
                 return;
@@ -898,7 +903,7 @@
       const firstAction = card?.querySelector(".site-card-action:not(.is-disabled)");
       if (firstAction) {
         firstAction.focus();
-        announceUtility(`已聚焦 ${firstAction.textContent} 按钮，按 Enter 打开`);
+        announceUtility(`已聚焦 ${firstAction.textContent} 按钮，按 Enter ${firstAction.matches("button") ? "复制" : "打开"}`);
       } else if (card) {
         announceUtility("这张卡片当前临时失效，暂时无法打开");
       }
@@ -1558,7 +1563,7 @@
       });
 
       document.addEventListener("keydown", (event) => {
-        if (entryDialog.open) return;
+        if (entryDialog.open || document.querySelector(".manual-copy[open]")) return;
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
           event.preventDefault();
           if (state.hidden) hiddenExit?.focus();

@@ -3065,6 +3065,9 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 .site-card-action { gap: 4px; cursor: pointer; font-family: inherit; }
 .site-card-action > i { font-size: .82em; flex: none; }
 .site-card-action > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 470px) {
+  .site-card-action > i { display: none; }
+}
 .site-card-action.is-disabled { cursor: not-allowed; }
 .manual-copy { width: min(90vw, 480px); padding: 20px; border: 0; border-radius: 16px; margin: auto; }
 .manual-copy::backdrop { background: #0008; }

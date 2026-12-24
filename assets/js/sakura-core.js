@@ -60,11 +60,13 @@
   }
 
   function siteActions(site) {
+    const dualLabel = typeof site?.urlLabel === "string" && site.urlLabel.trim();
+    const label = dualLabel || site?.singleLabel?.trim();
     const primary = site?.copyText
-      ? { label: site.urlLabel || site.singleLabel || "点击复制", copyText: site.copyText }
-      : { label: site?.urlLabel || site?.singleLabel || "点击进入", url: site?.url };
-    if (!primary.copyText && !primary.url?.trim()) return [];
-    if (!site.urlLabel?.trim()) return [primary];
+      ? { label: label || "点击复制", copyText: site.copyText }
+      : { label: label || "点击进入", url: site?.url };
+    if (!primary.copyText && (typeof primary.url !== "string" || !primary.url.trim())) return [];
+    if (!dualLabel) return [primary];
     const secondary = site.secondaryCopyText
       ? { label: site.secondaryUrlLabel || "点击复制", copyText: site.secondaryCopyText }
       : site.secondaryUrl?.trim() && site.secondaryUrlLabel?.trim()

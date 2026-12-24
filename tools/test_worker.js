@@ -801,6 +801,21 @@ test("copy and link actions round trip through D1 without a schema change", asyn
       assert.equal(stored[field], site[field]);
     }
   }
+  const auth = { cookie, csrf: login.csrf };
+  const backup = await (await module.default.fetch(request("/api/admin/export", { cookie }), env)).json();
+  const revision = (await response.json()).revision;
+  const deleted = await module.default.fetch(request("/api/admin/sites/action-0", {
+    method: "DELETE", ...auth, revision
+  }), env);
+  assert.equal(deleted.status, 200);
+  const imported = await module.default.fetch(request("/api/admin/import", {
+    method: "POST", body: backup, ...auth, revision: revision + 1
+  }), env);
+  assert.equal(imported.status, 200);
+  const afterImport = await (await module.default.fetch(request("/api/public/data"), env)).json();
+  for (const { id } of sites) {
+    assert.deepEqual(afterImport.data.sites.find(item => item.id === id), feed.data.sites.find(item => item.id === id));
+  }
   for (const invalid of [{ copyText: " " }, { copyText: "x".repeat(10001) }, { copyText: text, url: "https://example.test/" }, { copyText: text, secondaryCopyText: text }]) {
     assert.throws(() => module.validateSitePayload({ ...sites[0], ...invalid }, new Set(["tools"])));
   }

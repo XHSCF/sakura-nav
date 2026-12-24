@@ -7,6 +7,14 @@ const path = require("node:path");
 const vm = require("node:vm");
 const core = require("../assets/js/sakura-core.js");
 
+test("single actions fall back safely and search indexes labels without copy payloads", () => {
+  assert.deepEqual(core.siteActions({ url: 42 }), []);
+  assert.deepEqual(core.siteActions({ url: "/", urlLabel: "  " }), [{ label: "点击进入", url: "/" }]);
+  const entry = core.searchEntry({ name: "示例", singleLabel: "复制规则", copyText: "payload-only" }, "工具");
+  assert.ok(entry.searchable.includes("复制规则"));
+  assert.ok(!entry.searchable.includes("payload-only"));
+});
+
 test("copy actions preserve whitespace, custom single labels and both button orders", () => {
   const text = "  第一行\n<配置> & 'x'  ";
   const url = "https://example.test/";

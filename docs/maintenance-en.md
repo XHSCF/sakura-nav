@@ -52,7 +52,7 @@ python tools/validate_migrations.py
 | [Migrations](../migrations/), [tools](../tools/) | Schema changes, validation and snapshot updates |
 
 - Keep each site’s `id` unique and stable for recent visits. The optional `addedAt` date in `YYYY-MM-DD` format controls the 14-day `NEW` badge and the footer update date.
-- The default button opens `url`. Adding `urlLabel` creates two buttons. Supply both `secondaryUrl` and `secondaryUrlLabel` for the second one, or it displays “暂无” and opens the local 404 page.
+- Use either `url` or `copyText` for the first action. Set `singleLabel` for a custom single button. For two buttons, set `urlLabel` for the first and pair `secondaryUrlLabel` with either `secondaryUrl` or `secondaryCopyText` for the second. An empty second action shows “暂无” and opens the local 404 page. Public copy text is visible to visitors. Keep private information out of it.
 - Cards inherit local [Font Awesome icons](../assets/fontawesome-5.15.4/LICENSE.txt) from their categories. Omit per-site `icon` fields. Export favicons, home screen and sharing images from the [master PNG](../sakura-icon.png).
 - The browser stores appearance and history under `sakura-theme`, `sakura-color-theme` and `sakura-recent-visits`. Searches and filters run locally. Shared URLs may include the query.
 - [Static headers](../_headers) require revalidation of pages, scripts and styles. The manifest is cached for one hour, images for seven days and icon fonts for 30 days. No service worker is registered.

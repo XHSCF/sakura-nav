@@ -56,7 +56,7 @@ python tools/validate_migrations.py
 | [数据库迁移](../migrations/)、[维护工具](../tools/) | 结构升级、验证和快照同步 |
 
 - 卡片的 `id` 必须唯一且稳定，最近访问靠它关联网站。`addedAt` 使用 `YYYY-MM-DD`，用于 14 天内的 `NEW` 标记和页脚更新日期。
-- 默认按钮使用 `url`。填写 `urlLabel` 后显示双按钮，第二个按钮需要同时提供 `secondaryUrl` 和 `secondaryUrlLabel`。缺省时显示「暂无」，链接到站内 404 页面。
+- 第一个按钮使用 `url` 跳转或 `copyText` 复制。单按钮可用 `singleLabel` 改名。双按钮用 `urlLabel` 命名第一项，第二项使用 `secondaryUrlLabel` 和 `secondaryUrl` 或 `secondaryCopyText`。未配置第二项时显示「暂无」，指向站内 404 页面。公开卡片的复制内容会随公开数据传给访客，请勿填写私人信息。
 - 卡片继承分类的本地 [Font Awesome 图标](../assets/fontawesome-5.15.4/LICENSE.txt)，无需单独的 `icon` 字段。站点图标从 [透明母版](../sakura-icon.png) 导出，替换时同步更新 favicon、主屏和分享图片。
 - 浏览器分别以 `sakura-theme`、`sakura-color-theme` 和 `sakura-recent-visits` 保存明暗模式、配色和最近访问。搜索和筛选在本地执行，分享带参数的地址会带上查询条件。
 - [静态响应规则](../_headers) 让页面、脚本和样式在使用前重新验证。主屏配置缓存 1 小时，图片 7 天，图标字体 30 天。网站没有注册 Service Worker。

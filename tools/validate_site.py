@@ -319,6 +319,8 @@ def validate() -> tuple[list[str], list[str]]:
                     errors.append(f"网站 {site_id} 的 URL 无法解析：{values['url']}")
             dual_values = {name: field(block, name) for name in ("urlLabel", "secondaryUrl", "secondaryUrlLabel")}
             has_url_label = bool(re.search(r"\burlLabel\s*:", block))
+            if has_url_label and field(block, "singleLabel"):
+                errors.append(f"网站 {site_id} 不能同时填写单按钮与双按钮名称")
             secondary_copy = bool(field(block, "secondaryCopyText"))
             if secondary_copy and field(block, "secondaryUrl"):
                 errors.append("第二个按钮不能同时复制和跳转")
@@ -361,8 +363,8 @@ def validate() -> tuple[list[str], list[str]]:
                         pass
                     if primary_normalized and primary_normalized == secondary_normalized:
                         errors.append(f"双按钮网站 {site_id} 的两个 URL 不得相同")
-                    if dual_values["urlLabel"].casefold() == dual_values["secondaryUrlLabel"].casefold():
-                        errors.append(f"双按钮网站 {site_id} 的两个按钮名称不得相同")
+                if secondary_fields_present and dual_values["urlLabel"].casefold() == dual_values["secondaryUrlLabel"].casefold():
+                    errors.append(f"双按钮网站 {site_id} 的两个按钮名称不得相同")
             if re.search(r"\bicon\s*:", block):
                 errors.append(f"网站 {site_id} 不应包含 icon 字段")
             if re.search(r"\brecent\s*:", block):
