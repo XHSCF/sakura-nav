@@ -189,6 +189,38 @@
     return age >= 0 && age < windowDays;
   }
 
+  function homeGreeting(date) {
+    const month = date.getMonth() + 1;
+    const day = date.getDate();
+    if (month === 1 && day === 1) return ["star", "新年快乐，愿新的一年万事顺意"];
+    if (month === 12 && day === 25) return ["gift", "圣诞快乐，愿美好如期而至"];
+
+    // Use the device's calendar day even when its time zone differs from China's.
+    try {
+      const calendar = new Intl.DateTimeFormat("en-u-ca-chinese", {
+        month: "numeric", day: "numeric", timeZone: "UTC"
+      });
+      if (calendar.resolvedOptions().calendar === "chinese") {
+        const parts = calendar.formatToParts(Date.UTC(date.getFullYear(), month - 1, day, 12));
+        const lunarMonth = parts.find(part => part.type === "month").value;
+        const lunarDay = parts.find(part => part.type === "day").value;
+        if (lunarMonth === "1" && lunarDay === "1") return ["gift", "新春快乐，愿你岁岁平安"];
+        if (lunarMonth === "8" && lunarDay === "15") return ["moon", "中秋快乐，愿你月圆人团圆"];
+      }
+    } catch (_) {
+      // Older browsers may lack Chinese calendar support.
+    }
+
+    const hour = date.getHours();
+    if (hour < 6) return ["moon", "夜深了，早点休息吧"];
+    if (hour < 9) return ["cloud-sun", "早上好，开启新的一天"];
+    if (hour < 12) return ["sun", "上午好，愿你今天一切顺利"];
+    if (hour < 14) return ["mug-hot", "中午好，记得按时吃饭"];
+    if (hour < 18) return ["coffee", "下午好，忙里偷个闲吧"];
+    if (hour < 22) return ["star", "晚上好，享受属于自己的时光"];
+    return ["moon", "夜深了，今天也辛苦了"];
+  }
+
   function latestAddedDate(sites) {
     return (Array.isArray(sites) ? sites : []).reduce((latest, site) => {
       const value = String(site?.addedAt || "");
@@ -216,6 +248,7 @@
     siteMatchesTerms,
     highlightSegments,
     isNewSite,
+    homeGreeting,
     latestAddedDate
   };
 });

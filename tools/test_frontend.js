@@ -88,6 +88,28 @@ test("theme mode follows the expected three-state cycle", () => {
   assert.equal(core.nextThemeMode("dark"), "auto");
 });
 
+test("home greetings change at local hour boundaries", () => {
+  const greetings = ["夜深了，早点", "早上好", "上午好", "中午好", "下午好", "晚上好", "夜深了，今天"];
+  const hours = [0, 6, 9, 12, 14, 18, 22];
+  hours.forEach((hour, index) => {
+    const date = new Date(2026, 5, 10, hour);
+    assert.ok(core.homeGreeting(date)[1].startsWith(greetings[index]));
+    date.setMinutes(-1);
+    assert.ok(core.homeGreeting(date)[1].startsWith(greetings.at(index - 1)));
+  });
+});
+
+test("holiday greetings override the time of day only on the holiday", () => {
+  for (const [month, day, greeting] of [
+    [1, 1, "新年快乐"], [2, 17, "新春快乐"], [9, 25, "中秋快乐"], [12, 25, "圣诞快乐"]
+  ]) {
+    const date = new Date(2026, month - 1, day, 23, 59);
+    assert.ok(core.homeGreeting(date)[1].startsWith(greeting));
+    date.setMinutes(60);
+    assert.equal(core.homeGreeting(date)[1], "夜深了，早点休息吧");
+  }
+});
+
 test("color themes include every requested palette and default to Apple blue", () => {
   assert.deepEqual(
     core.colorThemes.map((theme) => [theme.id, theme.name, theme.color]),

@@ -2994,8 +2994,28 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 }
 
 .hero .eyebrow { color: var(--blossom); }
-.hero-description { text-wrap: balance; }
-.hero-description span { white-space: nowrap; }
+.hero .home-greeting {
+  color: var(--primary-strong);
+  font-size: clamp(12px, 1.1vw, 14px);
+  font-weight: 650;
+  letter-spacing: .045em;
+}
+
+.hero-description time {
+  display: inline-flex;
+  align-items: center;
+  gap: .75em;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-description strong {
+  color: var(--text);
+  font-weight: 650;
+  letter-spacing: .03em;
+  border-inline-start: 1px solid var(--layer-border);
+  padding-inline-start: .75em;
+  line-height: 1;
+}
 
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   @media (forced-colors: none) {
@@ -3052,14 +3072,10 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   .site-card .site-card-action { min-height: 40px; }
 }
 
-.compact-copy { display: none; }
-
 @media (max-width: 470px) {
   .sakura-home .hero { padding: 16px 0 6px; }
   .hero .eyebrow { margin-bottom: 5px; }
   .hero .search-wrap { margin-top: 12px; }
-  .hero .wide-copy { display: none; }
-  .hero .compact-copy { display: block; }
   .category-summary { margin: 4px auto 8px; }
   .content-section .access-notice--compact { padding: 6px 10px; margin-bottom: 6px; }
 }

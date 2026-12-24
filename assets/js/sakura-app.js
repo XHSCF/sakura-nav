@@ -1599,7 +1599,48 @@
     return true;
   }
 
+  function setupHomeClock() {
+    const host = document.querySelector("[data-local-clock]");
+    const greeting = document.querySelector("[data-greeting]");
+    if (!host || !greeting) return;
+
+    const clock = document.createElement("time");
+    const dateLabel = document.createElement("span");
+    const hourLabel = document.createElement("strong");
+    clock.append(dateLabel, hourLabel);
+    host.replaceChildren(clock);
+    const pad = value => String(value).padStart(2, "0");
+    let timer;
+    let lastHour;
+
+    function refresh() {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = now.getMonth() + 1;
+      const day = now.getDate();
+      const hour = pad(now.getHours());
+      const stamp = `${year}-${pad(month)}-${pad(day)}T${hour}`;
+      if (stamp !== lastHour) {
+        const [icon, message] = core.homeGreeting(now);
+        greeting.previousElementSibling.className = `fas fa-${icon}`;
+        greeting.textContent = message;
+        dateLabel.textContent = `${year}年${month}月${day}日　星期${"日一二三四五六"[now.getDay()]}`;
+        lastHour = stamp;
+      }
+      hourLabel.textContent = `${hour}:${pad(now.getMinutes())}`;
+      clock.dateTime = `${stamp}:${pad(now.getMinutes())}`;
+      timer = setTimeout(refresh, 60000 - (now.getTime() % 60000));
+    }
+
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", refresh);
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
+    setupHomeClock();
     await window.SAKURA_DATA_READY;
     setupGlobalUI();
     if (await setupHome()) {
