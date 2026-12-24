@@ -30,7 +30,7 @@
   --control-bg-hover: #f1f3f6;
   --header-bg: rgba(247, 248, 250, 0.97);
   --header-glass: rgba(250, 250, 252, 0.48);
-  --popup-bg: rgba(255, 255, 255, 0.9);
+  --popup-bg: rgba(255, 255, 255, 0.86);
   --glass-control-bg: rgba(255, 255, 255, 0.86);
   --glass-control-bg-hover: rgba(255, 255, 255, 0.96);
   --action-bg: color-mix(in srgb, var(--primary) 12%, var(--surface-solid));
@@ -99,7 +99,7 @@
   --control-bg-hover: #292d38;
   --header-bg: rgba(15, 16, 21, 0.97);
   --header-glass: rgba(15, 16, 21, 0.55);
-  --popup-bg: rgba(35, 38, 48, 0.9);
+  --popup-bg: rgba(32, 34, 44, 0.88);
   --glass-control-bg: rgba(38, 41, 52, 0.88);
   --glass-control-bg-hover: rgba(47, 51, 64, 0.96);
   --action-bg: color-mix(in srgb, var(--primary) 16%, var(--card-bg));
@@ -332,10 +332,16 @@ select {
   top: 0;
   height: var(--header-height);
   border-bottom: 1px solid var(--layer-border);
+}
+
+/* Keep the popovers outside the header's backdrop filter. */
+.site-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background: var(--header-bg);
-  box-shadow: none;
-  backdrop-filter: blur(28px) saturate(105%);
-  -webkit-backdrop-filter: blur(28px) saturate(105%);
 }
 
 .header-inner {
@@ -435,6 +441,18 @@ select {
 .entry-submit:active { opacity: 0.8; }
 html:has(.entry-dialog[open]) { overflow: hidden; }
 
+.color-theme-panel,
+.site-nav {
+  padding: 10px;
+  border: 1px solid var(--layer-border);
+  border-radius: var(--apple-corner-panel);
+  background: var(--popup-bg);
+  box-shadow: 0 8px 28px rgba(20, 22, 31, 0.12);
+  -webkit-backdrop-filter: blur(24px) saturate(120%);
+  backdrop-filter: blur(24px) saturate(120%);
+  transform-origin: top right;
+}
+
 .site-nav {
   position: fixed;
   z-index: 110;
@@ -445,16 +463,9 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   max-height: calc(100vh - var(--header-height) - 20px);
   overflow-y: auto;
   gap: 3px;
-  padding: 12px;
   visibility: hidden;
-  border: 1px solid var(--layer-border);
-  border-radius: var(--apple-corner-panel);
-  background: var(--popup-bg);
-  box-shadow: 0 14px 36px rgba(20, 22, 31, 0.16);
-  backdrop-filter: blur(24px) saturate(120%);
-  -webkit-backdrop-filter: blur(24px) saturate(120%);
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateY(-4px) scale(0.98);
   transition: visibility 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
@@ -473,16 +484,22 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   padding: 8px 12px;
   border-radius: var(--apple-corner-control);
   color: var(--muted);
-  background: color-mix(in srgb, var(--surface-solid) 90%, var(--glass-bg-strong));
+  background: transparent;
   font-size: 14px;
   font-weight: 650;
   transition: color 0.2s ease, background-color 0.2s ease;
 }
 
-.nav-link:hover,
-.nav-link[aria-current="page"] {
-  color: var(--primary-strong);
-  background: color-mix(in srgb, var(--primary) 16%, var(--surface-solid));
+.nav-link i {
+  width: 1.2em;
+  text-align: center;
+}
+
+@media (hover: hover) {
+  .nav-link:hover,
+  .color-theme-option:hover {
+    background: color-mix(in srgb, var(--muted) 9%, transparent);
+  }
 }
 
 .header-actions {
@@ -498,19 +515,14 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 .color-theme-panel {
   position: absolute;
   z-index: 130;
-  top: calc(100% + 10px);
+  top: calc(50% + var(--header-height) / 2 + 8px);
   right: 0;
   display: grid;
   width: min(300px, calc(100vw - 28px));
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
-  padding: 12px;
-  border: 1px solid var(--layer-border);
-  border-radius: var(--apple-corner-panel);
-  background: var(--popup-bg);
-  box-shadow: 0 14px 36px rgba(20, 22, 31, 0.16);
-  backdrop-filter: blur(24px) saturate(120%);
-  -webkit-backdrop-filter: blur(24px) saturate(120%);
+  max-height: calc(100vh - var(--header-height) - 20px);
+  overflow-y: auto;
 }
 
 .color-theme-panel[hidden] {
@@ -531,7 +543,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   border: 1px solid transparent;
   border-radius: var(--apple-corner-control);
   color: var(--muted);
-  background: color-mix(in srgb, var(--surface-solid) 62%, transparent);
+  background: transparent;
   cursor: pointer;
   font-size: 13px;
   font-weight: 680;
@@ -539,14 +551,28 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.color-theme-option:hover,
-.color-theme-option:focus-visible,
+.nav-link[aria-current="page"],
 .color-theme-option.is-active {
-  border-color: color-mix(in srgb, var(--primary) 42%, var(--line));
   color: var(--primary-strong);
-  background: color-mix(in srgb, var(--primary) 10%, var(--surface-solid));
-  box-shadow: inset 0 1px 0 var(--glass-highlight);
-  outline: none;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.nav-link:active,
+.color-theme-option:active {
+  background: color-mix(in srgb, var(--primary) 19%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .color-theme-panel:not([hidden]) {
+    animation: palette-open 180ms ease-out;
+  }
+}
+
+@keyframes palette-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
 }
 
 .color-theme-option i {
@@ -2062,7 +2088,6 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
     width: min(100% - 32px, var(--content-width));
   }
 
-  .site-header,
   .site-nav,
   .color-theme-panel {
     backdrop-filter: blur(18px) saturate(105%);
@@ -2613,14 +2638,14 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .site-header {
+  .site-header::before {
     background: var(--header-glass);
     -webkit-backdrop-filter: blur(20px) saturate(155%);
     backdrop-filter: blur(20px) saturate(155%);
   }
 
   @media (max-width: 768px) {
-    .site-header {
+    .site-header::before {
       -webkit-backdrop-filter: blur(16px) saturate(140%);
       backdrop-filter: blur(16px) saturate(140%);
     }
@@ -2630,7 +2655,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .site-nav,
   .color-theme-panel {
-    background: var(--popup-bg);
+    background: var(--surface-solid);
   }
 
   .icon-button {
@@ -2670,16 +2695,14 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
     box-shadow: none;
   }
 
-  .site-header {
-    border-color: var(--layer-border);
+  .site-header::before {
     background: var(--header-bg);
-    box-shadow: none;
   }
 
   .site-nav,
   .color-theme-panel {
     border-color: var(--layer-border);
-    background: var(--popup-bg);
+    background: var(--surface-solid);
     box-shadow: none;
   }
 
@@ -2874,7 +2897,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .site-header {
+  .site-header::before {
     background: var(--header-bg);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -2882,7 +2905,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 
   .site-nav,
   .color-theme-panel {
-    background: var(--popup-bg);
+    background: var(--surface-solid);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }

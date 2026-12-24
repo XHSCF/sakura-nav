@@ -462,13 +462,17 @@ test("navigation controls use lightweight Liquid Glass with accessible fallbacks
   assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--card-bg:\s*#2c2c2e;[^}]*--card-border:\s*rgba\(255, 255, 255, 0\.04\);[^}]*--card-shadow:\s*none;/s);
   assert.match(stylesheet, /:root\s*\{[^}]*--header-bg:\s*rgba\(247, 248, 250, 0\.97\);[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.82\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-track-border:\s*rgba\(37, 35, 56, 0\.1\);[^}]*--category-track-shadow:[^}]*--category-selected-bg:\s*rgba\(226, 226, 229, 0\.9\);/s);
   assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--header-bg:\s*rgba\(15, 16, 21, 0\.97\);[^}]*--category-track-bg:\s*rgba\(24, 24, 27, 0\.84\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-track-border:\s*rgba\(255, 255, 255, 0\.12\);[^}]*--category-selected-bg:\s*rgba\(255, 255, 255, 0\.13\);/s);
-  assert.match(stylesheet, /\.site-header\s*\{[^}]*border-bottom:\s*1px solid var\(--layer-border\);[^}]*background:\s*var\(--header-bg\);[^}]*box-shadow:\s*none;[^}]*backdrop-filter:\s*blur\(28px\) saturate\(105%\);/s);
-  assert.match(stylesheet, /\.site-nav\s*\{[^}]*background:\s*var\(--popup-bg\);[^}]*backdrop-filter:\s*blur\(24px\) saturate\(120%\);/s);
-  assert.match(stylesheet, /\.nav-link\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--surface-solid\) 90%, var\(--glass-bg-strong\)\);/s);
+  assert.match(stylesheet, /\.site-header\s*\{[^}]*border-bottom:\s*1px solid var\(--layer-border\);/);
+  assert.doesNotMatch(stylesheet, /\.site-header\s*\{[^}]*backdrop-filter:/);
+  assert.match(stylesheet, /\.site-header::before\s*\{[^}]*backdrop-filter:\s*blur\(20px\) saturate\(155%\);/);
+  assert.match(stylesheet, /\.color-theme-panel,\s*\.site-nav\s*\{[^}]*background:\s*var\(--popup-bg\);[^}]*backdrop-filter:\s*blur\(24px\) saturate\(120%\);/);
+  for (const item of ["nav-link", "color-theme-option"]) {
+    assert.match(stylesheet, new RegExp(`\\.${item}\\s*\\{[^}]*background:\\s*transparent;`));
+  }
   assert.match(stylesheet, /\.icon-button\s*\{[^}]*border:\s*1px solid var\(--layer-border\);[^}]*background:\s*var\(--glass-control-bg\);[^}]*box-shadow:\s*none;[^}]*backdrop-filter:\s*blur\(16px\) saturate\(120%\);/s);
   assert.match(stylesheet, /\.icon-button:hover\s*\{[^}]*background:\s*var\(--glass-control-bg-hover\);[^}]*box-shadow:\s*none;[^}]*transform:\s*none;/s);
   assert.match(stylesheet, /\.category-bar\s*\{[^}]*border:\s*1px solid var\(--category-track-border\);[^}]*background:\s*var\(--category-track-bg\);[^}]*box-shadow:\s*var\(--category-track-shadow\);[^}]*backdrop-filter:\s*blur\(26px\) saturate\(115%\);/s);
-  assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.site-header,[\s\S]*?\.color-theme-panel\s*\{[^}]*backdrop-filter:\s*blur\(18px\) saturate\(105%\);[\s\S]*?\.category-bar\s*\{[^}]*backdrop-filter:\s*blur\(18px\) saturate\(110%\);/);
+  assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.site-nav,\s*\.color-theme-panel\s*\{[^}]*backdrop-filter:\s*blur\(18px\) saturate\(105%\);[\s\S]*?\.category-bar\s*\{[^}]*backdrop-filter:\s*blur\(18px\) saturate\(110%\);/);
   assert.match(stylesheet, /@supports not \(\(backdrop-filter:\s*blur\(1px\)\) or \(-webkit-backdrop-filter:\s*blur\(1px\)\)\)[\s\S]*?background:\s*var\(--glass-bg-fallback\);/);
   assert.match(stylesheet, /@media \(prefers-reduced-transparency:\s*reduce\)[\s\S]*?\.category-bar\s*\{[^}]*background:\s*var\(--category-track-bg-fallback\);[^}]*backdrop-filter:\s*none;/);
 });
@@ -485,8 +489,8 @@ test("public styles keep a complete Android baseline without modern color mixing
   assert.notEqual(reducedTransparencyStart, -1);
   assert.match(fallback, /body\s*\{[^}]*background:\s*var\(--bg\);/s);
   assert.match(fallback, /\.category-bar,\s*\.icon-button\s*\{[^}]*background:\s*var\(--glass-bg-fallback\);/s);
-  assert.match(fallback, /\.site-header\s*\{[^}]*background:\s*var\(--header-bg\);[^}]*box-shadow:\s*none;/s);
-  assert.match(fallback, /\.site-nav,[\s\S]*?\.color-theme-panel\s*\{[^}]*background:\s*var\(--popup-bg\);[^}]*box-shadow:\s*none;/s);
+  assert.match(fallback, /\.site-header::before\s*\{[^}]*background:\s*var\(--header-bg\);/s);
+  assert.match(fallback, /\.site-nav,[\s\S]*?\.color-theme-panel\s*\{[^}]*background:\s*var\(--surface-solid\);[^}]*box-shadow:\s*none;/s);
   assert.match(fallback, /\.category-bar\s*\{[^}]*background:\s*var\(--category-track-bg-fallback\);[^}]*box-shadow:\s*var\(--category-track-shadow\);/s);
   assert.match(fallback, /\.segmented-indicator\s*\{[^}]*border-color:\s*var\(--category-track-border\);[^}]*background:\s*var\(--category-selected-bg-fallback\);[^}]*box-shadow:\s*none;/s);
   assert.match(fallback, /\.access-notice\s*\{[^}]*border-color:\s*var\(--notice-border\);[^}]*background:\s*var\(--notice-bg\);[^}]*box-shadow:\s*none;/s);
