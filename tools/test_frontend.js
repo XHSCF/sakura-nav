@@ -499,8 +499,8 @@ test("navigation controls use lightweight Liquid Glass with accessible fallbacks
   assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--glass-bg:\s*rgba\(33, 36, 49, 0\.6\);[^}]*--glass-border:[^}]*--glass-shadow:/s);
   assert.match(stylesheet, /:root\s*\{[^}]*--layer-border:\s*rgba\(37, 35, 56, 0\.14\);[^}]*--card-bg:\s*#fdfdff;[^}]*--card-border:\s*rgba\(37, 35, 56, 0\.075\);[^}]*--card-shadow:\s*0 3px 12px rgba\(37, 35, 56, 0\.035\);[^}]*--control-bg:/s);
   assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--card-bg:\s*#16181f;[^}]*--card-border:\s*rgba\(255, 255, 255, 0\.09\);[^}]*--card-shadow:\s*none;/s);
-  assert.match(stylesheet, /:root\s*\{[^}]*--header-bg:\s*rgba\(247, 248, 250, 0\.97\);[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.82\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-track-border:\s*rgba\(37, 35, 56, 0\.075\);[^}]*--category-track-shadow:[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 10%, var\(--surface-solid\)\);/s);
-  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--header-bg:\s*rgba\(15, 16, 21, 0\.97\);[^}]*--category-track-bg:\s*rgba\(22, 24, 31, 0\.86\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-track-border:\s*rgba\(255, 255, 255, 0\.09\);[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 18%, var\(--card-bg\)\);/s);
+  assert.match(stylesheet, /:root\s*\{[^}]*--header-bg:\s*rgba\(247, 248, 250, 0\.97\);[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.76\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-track-border:\s*rgba\(37, 35, 56, 0\.075\);[^}]*--category-track-shadow:[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 10%, var\(--surface-solid\)\);/s);
+  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--header-bg:\s*rgba\(15, 16, 21, 0\.97\);[^}]*--category-track-bg:\s*rgba\(22, 24, 31, 0\.80\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-track-border:\s*rgba\(255, 255, 255, 0\.09\);[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 18%, var\(--card-bg\)\);/s);
   assert.match(stylesheet, /\.site-header\s*\{[^}]*border-bottom:\s*1px solid var\(--layer-border\);/);
   assert.doesNotMatch(stylesheet, /\.site-header\s*\{[^}]*backdrop-filter:/);
   assert.match(stylesheet, /\.site-header::before\s*\{[^}]*backdrop-filter:\s*blur\(20px\) saturate\(155%\);/);
@@ -510,10 +510,10 @@ test("navigation controls use lightweight Liquid Glass with accessible fallbacks
   }
   assert.match(stylesheet, /\.icon-button\s*\{[^}]*border:\s*1px solid var\(--layer-border\);[^}]*background:\s*var\(--glass-control-bg\);[^}]*box-shadow:\s*none;[^}]*backdrop-filter:\s*blur\(16px\) saturate\(120%\);/s);
   assert.match(stylesheet, /\.icon-button:hover\s*\{[^}]*background:\s*var\(--glass-control-bg-hover\);[^}]*box-shadow:\s*none;[^}]*transform:\s*none;/s);
-  assert.match(stylesheet, /\.category-bar\s*\{[^}]*border:\s*1px solid var\(--category-track-border\);[^}]*background:\s*var\(--category-track-bg\);[^}]*box-shadow:\s*var\(--category-track-shadow\);[^}]*backdrop-filter:\s*blur\(26px\) saturate\(115%\);/s);
-  assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.site-nav,\s*\.color-theme-panel\s*\{[^}]*backdrop-filter:\s*blur\(18px\) saturate\(105%\);[\s\S]*?\.category-bar\s*\{[^}]*backdrop-filter:\s*blur\(18px\) saturate\(110%\);/);
+  assert.match(stylesheet, /\.category-track\s*\{[^}]*border:\s*1px solid var\(--category-track-border\);[^}]*background:\s*var\(--category-track-bg\);[^}]*box-shadow:\s*var\(--category-track-shadow\);[^}]*backdrop-filter:\s*blur\(26px\) saturate\(115%\);/s);
+  assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.site-nav,\s*\.color-theme-panel\s*\{[^}]*backdrop-filter:\s*blur\(18px\) saturate\(105%\);/);
   assert.match(stylesheet, /@supports not \(\(backdrop-filter:\s*blur\(1px\)\) or \(-webkit-backdrop-filter:\s*blur\(1px\)\)\)[\s\S]*?background:\s*var\(--glass-bg-fallback\);/);
-  assert.match(stylesheet, /@media \(prefers-reduced-transparency:\s*reduce\)[\s\S]*?\.category-bar\s*\{[^}]*background:\s*var\(--category-track-bg-fallback\);[^}]*backdrop-filter:\s*none;/);
+  assert.match(stylesheet, /@media \(prefers-reduced-transparency:\s*reduce\)[\s\S]*?\.category-track\s*\{[^}]*background:\s*var\(--category-track-bg-fallback\);[^}]*backdrop-filter:\s*none;/);
 });
 
 test("public styles keep a complete Android baseline without modern color mixing", () => {
@@ -605,8 +605,8 @@ test("segmented controls use one sliding indicator without bounce", () => {
   const application = fs.readFileSync(path.join(repositoryRoot, "assets/js/sakura-app.js"), "utf8");
 
   assert.doesNotMatch(stylesheet, /\.hero::before\s*\{/);
-  assert.match(stylesheet, /\.category-bar\s*\{[^}]*background:\s*var\(--category-track-bg\);[^}]*box-shadow:\s*var\(--category-track-shadow\);/s);
-  assert.doesNotMatch(stylesheet, /\.category-bar\s*\{[^}]*0 8px 24px/s);
+  assert.match(stylesheet, /\.category-track\s*\{[^}]*background:\s*var\(--category-track-bg\);[^}]*box-shadow:\s*var\(--category-track-shadow\);/s);
+  assert.doesNotMatch(stylesheet, /\.category-track\s*\{[^}]*0 8px 24px/s);
   assert.match(stylesheet, /\.filter-chip-count,\s*\.group-count\s*\{[^}]*height:\s*22px;[^}]*font-variant-numeric:\s*tabular-nums;/s);
   assert.doesNotMatch(stylesheet, /\.filter-chip-count\s*\{[^}]*(?:background|border|padding):/);
   assert.match(stylesheet, /\.category-bar \.filter-chip,[^{]*\{\s*-webkit-tap-highlight-color: transparent;/);
@@ -668,23 +668,28 @@ test("search and categories use a compact Telegram-style hierarchy", () => {
   assert.match(homepage, /class="container category-summary"[\s\S]*data-search-result/);
   assert.match(homepage, /<h2 id="collection-title">网站分类<\/h2>/);
   assert.match(stylesheet, /\.search-wrap\s*\{[^}]*max-width:\s*1040px;/s);
-  assert.match(stylesheet, /:root\s*\{[^}]*--search-bg:\s*#fcfcff;[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.82\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 10%, var\(--surface-solid\)\);[^}]*--notice-bg:\s*#f2f3f8;[^}]*--control-surface-shadow:\s*0 3px 14px rgba\(45, 38, 77, 0\.04\);/s);
-  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--search-bg:\s*#191b24;[^}]*--category-track-bg:\s*rgba\(22, 24, 31, 0\.86\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 18%, var\(--card-bg\)\);[^}]*--notice-bg:\s*var\(--card-bg\);[^}]*--control-surface-shadow:\s*none;/s);
+  assert.match(stylesheet, /:root\s*\{[^}]*--search-bg:\s*#fcfcff;[^}]*--category-track-bg:\s*rgba\(255, 255, 255, 0\.76\);[^}]*--category-track-bg-fallback:\s*#ffffff;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 10%, var\(--surface-solid\)\);[^}]*--notice-bg:\s*#f2f3f8;[^}]*--control-surface-shadow:\s*0 3px 14px rgba\(45, 38, 77, 0\.04\);/s);
+  assert.match(stylesheet, /:root\[data-theme="dark"\]\s*\{[^}]*--search-bg:\s*#191b24;[^}]*--category-track-bg:\s*rgba\(22, 24, 31, 0\.80\);[^}]*--category-track-bg-fallback:\s*#1c1c1e;[^}]*--category-selected-bg:\s*color-mix\(in srgb, var\(--primary\) 18%, var\(--card-bg\)\);[^}]*--notice-bg:\s*var\(--card-bg\);[^}]*--control-surface-shadow:\s*none;/s);
   assert.match(stylesheet, /@media not all and \(prefers-reduced-transparency: reduce\)\s*\{\s*\.search-input\s*\{[^}]*--search-blur: 18px;[^}]*background: var\(--search-glass\);[^}]*-webkit-backdrop-filter: blur\(var\(--search-blur\)\);[^}]*backdrop-filter: blur\(var\(--search-blur\)\);/);
   assert.match(stylesheet, /@media \(max-width: 768px\)\s*\{\s*\.search-input\s*\{\s*--search-blur: 12px;/);
   assert.match(stylesheet, /\.search-input:focus\s*\{[^}]*background: var\(--search-glass-focus\);/);
   assert.match(stylesheet, /\.search-input:focus\s*\{[^}]*border-color: color-mix\(in srgb, var\(--primary\)/);
-  assert.match(stylesheet, /\.search-input\s*\{[^}]*height:\s*52px;[^}]*border:\s*1px solid var\(--line\);[^}]*background:\s*var\(--search-bg\);[^}]*box-shadow:\s*var\(--control-surface-shadow\);/s);
-  assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.search-input\s*\{[^}]*height:\s*44px;[^}]*font-size:\s*16px;/);
-  assert.match(stylesheet, /@media \(min-width: 768px\) and \(max-width: 1199px\)\s*\{\s*\.search-input \{ height: 48px; \}\s*\.category-bar \{ --track-height: 42px;/);
-  assert.match(stylesheet, /@media \(max-width: 768px\)[\s\S]*?\.category-bar\s*\{[^}]*--track-height: 40px;/);
-  assert.match(stylesheet, /\.category-bar \.filter-chip\s*\{[^}]*min-height: calc\(var\(--track-height\) - 2px\);/);
+  assert.match(stylesheet, /\.search-input\s*\{[^}]*height:\s*54px;[^}]*border:\s*1px solid var\(--line\);[^}]*background:\s*var\(--search-bg\);[^}]*box-shadow:\s*var\(--control-surface-shadow\);/s);
+  assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.search-input\s*\{[^}]*height:\s*46px;[^}]*font-size:\s*16px;/);
+  assert.match(stylesheet, /@media \(min-width: 768px\) and \(max-width: 1199px\)\s*\{\s*\.search-input \{ height: 50px; \}\s*\.category-track \{ --track-height: 38px;/);
+  assert.match(stylesheet, /@media \(max-width: 768px\)[\s\S]*?\.category-track\s*\{[^}]*--track-height: 36px;/);
+  assert.match(stylesheet, /\.category-bar \.filter-chip\s*\{[^}]*min-height: calc\(var\(--track-height\) - 2px \+ 2 \* var\(--hit-extension\)\);/);
   assert.match(stylesheet, /\.category-slider\s*\{[^}]*width:\s*min\(100%, 1040px\);/s);
-  assert.match(stylesheet, /\.category-bar\s*\{[^}]*width:\s*100%;[^}]*--track-height: 44px;[^}]*min-height: var\(--track-height\);[^}]*padding: 0 2px;/s);
+  assert.equal((homepage.match(/class="category-track">\s*<div class="category-bar/g) || []).length, 2);
+  assert.match(stylesheet, /\.category-track\s*\{[^}]*--track-height: 42px;[^}]*--track-edge: 6px;[^}]*padding-inline: calc\(var\(--track-edge\) - 1px\);/s);
+  assert.match(stylesheet, /--track-height: 36px;\s*--track-edge: 5px;/);
+  assert.match(stylesheet, /\.category-bar\s*\{[^}]*overflow-x: auto;[^}]*overflow-y: hidden;/);
+  assert.match(stylesheet, /@media \(pointer: coarse\)[\s\S]*?--hit-extension: calc\(\(46px - var\(--track-height\)\) \/ 2\);/);
+  assert.match(application, /privateChipObserver\?\.observe\(button\)/);
   assert.match(stylesheet, /\.category-bar \.filter-chip\s*\{[^}]*font-size:\s*14px;[^}]*font-weight:\s*600;/s);
   assert.match(stylesheet, /\.category-bar \.filter-chip-count\s*\{[^}]*font-size:\s*12px;/s);
   assert.match(stylesheet, /@media \(min-width:\s*1024px\)\s*\{\s*\.category-bar \.filter-chip\s*\{[^}]*flex:\s*1 1 0;[^}]*min-width:\s*max-content;[^}]*padding-inline:\s*6px;/s);
-  assert.match(stylesheet, /\.category-bar\s*\{\s*--segmented-indicator-inset:\s*3px;\s*--segmented-indicator-edge-inset:\s*1px;/s);
+  assert.match(stylesheet, /\.category-bar\s*\{\s*--segmented-indicator-inset:\s*calc\(2px \+ var\(--hit-extension\)\);\s*--segmented-indicator-edge-inset:\s*1px;/s);
   assert.match(application, /const edgeInset = Math\.max\([\s\S]*?--segmented-indicator-edge-inset[\s\S]*?active\.offsetLeft \+ edgeInset[\s\S]*?active\.offsetWidth - edgeInset \* 2/s);
   assert.match(stylesheet, /\.category-summary\s*\{[^}]*margin:\s*8px auto 12px;[^}]*text-align:\s*center;/s);
   assert.match(application, /const categorySummary = result\?\.closest\("\.category-summary"\);/);
@@ -729,7 +734,7 @@ test("the public access notice stays compact and responds to available width", (
   assert.match(stylesheet, /\.access-notice--compact \.access-notice-copy\s*\{[^}]*flex:\s*0 1 auto;[^}]*gap:\s*0;/s);
   assert.match(stylesheet, /\.content-utilities\s*\{[^}]*margin:\s*0 auto 18px;/s);
   assert.match(stylesheet, /@media \(min-width:\s*769px\)[\s\S]*?\.access-notice--compact \.access-notice-copy\s*\{[^}]*flex-flow:\s*row wrap;[^}]*gap:\s*0;/s);
-  assert.match(stylesheet, /@media \(min-width:\s*1024px\)[\s\S]*?\.access-notice--compact \.access-notice-item\s*\{[^}]*white-space:\s*nowrap;/s);
+  assert.doesNotMatch(stylesheet, /\.access-notice--compact \.access-notice-item\s*\{[^}]*white-space:\s*nowrap;/s);
   assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.content-section \.access-notice\s*\{[^}]*font-size:\s*12px;[^}]*line-height:\s*1\.55;/s);
 });
 

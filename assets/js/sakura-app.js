@@ -422,6 +422,7 @@
       return indicator;
     }
 
+    let privateChipObserver;
     const categoryIndicator = ensureSegmentedIndicator(categoryBar);
     let privateTypeIndicator = ensureSegmentedIndicator(privateTypeFilter);
 
@@ -1072,7 +1073,9 @@
             const button = createButton(type.name, type.id, "privateType", typeCounts[index], type.icon);
             return button;
           });
+          privateChipObserver?.disconnect();
           privateTypeFilter.replaceChildren(...buttons);
+          buttons.forEach(button => privateChipObserver?.observe(button));
           privateTypeFilter.dataset.privateTypeSignature = filterSignature;
           privateTypeIndicator = ensureSegmentedIndicator(privateTypeFilter);
         }
@@ -1350,6 +1353,7 @@
       if (hiddenTitleIcon) hiddenTitleIcon.className = "";
       if (hiddenEmpty) hiddenEmpty.hidden = true;
       if (privateTypeFilter) {
+        privateChipObserver?.disconnect();
         privateTypeFilter.replaceChildren();
         delete privateTypeFilter.dataset.privateTypeSignature;
         privateTypeFilter.classList.remove("has-segmented-indicator");
@@ -1441,6 +1445,8 @@
           scheduleSegmentedIndicators();
         });
         segmentedResizeObserver.observe(categoryBar);
+        if (privateTypeFilter) segmentedResizeObserver.observe(privateTypeFilter);
+        privateChipObserver = new ResizeObserver(scheduleSegmentedIndicators);
         // Text scaling can resize the chips without changing the track width.
         categoryBar.querySelectorAll(".filter-chip").forEach((chip) => segmentedResizeObserver.observe(chip));
       }
