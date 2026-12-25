@@ -1197,7 +1197,9 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   max-width: 1040px;
   margin: 0 auto 18px;
 }
-[data-resource-search-box][hidden] { display: none; }
+@media (min-width: 1200px) {
+  .private-collection-tools .category-track { margin-top: 8px; }
+}
 .private-collection-tools[hidden] { display: none !important; }
 
 .hidden-world-notice[hidden] { display: none !important; }
@@ -2591,7 +2593,24 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 @media (hover: hover) and (pointer: fine) {
   .category-bar .filter-chip:hover {
     color: var(--text);
+  }
+  /* Match the sliding indicator without shrinking the button's hit area. */
+  .category-bar .filter-chip::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--track-edge) - 2px + var(--hit-extension)) 0;
+    border-radius: inherit;
+    pointer-events: none;
+    transition: background-color 200ms ease;
+  }
+  .category-bar .filter-chip:first-child::before { left: -1px; }
+  .category-bar .filter-chip:last-child::before { right: -1px; }
+  .category-bar .filter-chip:not(.is-active):hover::before {
+    background: rgba(128, 128, 128, .1);
     background: color-mix(in srgb, var(--text) 5%, transparent);
+  }
+  .category-bar .filter-chip:not(.is-active):active::before {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
   }
 }
 
@@ -2606,12 +2625,6 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 /* Keep the sliding indicator as the only selection background on touch. */
 .category-bar .filter-chip:active {
   color: var(--primary-strong);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .category-bar .filter-chip:active {
-    background: color-mix(in srgb, var(--primary) 8%, transparent);
-  }
 }
 
 .category-bar .filter-chip:focus-visible {

@@ -113,11 +113,9 @@
       site.secondaryUrl,
       site.secondaryUrlLabel,
       ...siteActions(site).flatMap((action) => [action.label, action.url]),
-      categoryName,
+      categoryName || privateTypeNames[site.privateType],
       site.privateType,
-      privateTypeNames[site.privateType],
-      site.appStoreRegion,
-      appStoreRegionNames[site.appStoreRegion],
+      ...(site.privateType === "app" ? [site.appStoreRegion, appStoreRegionNames[site.appStoreRegion]] : []),
       ...(Array.isArray(site.keywords) ? site.keywords : [])
     ].join(" "));
     return {

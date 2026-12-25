@@ -381,15 +381,28 @@ test("menu unlock requires an open dialog, ignores duplicates and cancels stale 
   assert.equal(sandbox.entryDialog.open, false);
 });
 
-test("private collection keeps only its managed type filter and App Store region badge", () => {
+test("collection search matches managed names and app regions without indexing copy text", () => {
+  const app = { name: "Demo", description: "示例", privateType: "app", appStoreRegion: "cn", copyText: "payload-only" };
+  const matches = (query, site = app) => core.siteMatchesTerms(site, "自定分类", core.queryTerms(query));
+  assert.ok(matches("  dEMo  示例 自定分类 国区 "));
+  assert.ok(matches("美区", { ...app, appStoreRegion: "us" }));
+  assert.ok(!matches("美区"));
+  assert.ok(!matches("国区", { ...app, privateType: "resource" }));
+  assert.ok(!matches("已购应用"));
+  assert.ok(!matches("payload-only"));
+});
+
+test("unlocked collections share scoped search and retain managed filters and app badges", () => {
   const html = fs.readFileSync(path.join(repositoryRoot, "index.html"), "utf8");
   const application = fs.readFileSync(path.join(repositoryRoot, "assets/js/sakura-app.js"), "utf8");
-  assert.doesNotMatch(html, /data-private-search|搜索私人收藏/);
+  assert.match(html, /data-resource-search [^>]*autocomplete="off"[^>]*disabled>/);
+  assert.match(html, /data-resource-clear/);
   assert.match(html, /class="category-bar private-type-filter" data-private-type-filter/);
   assert.match(html, /data-hidden-section-notice/);
   assert.match(html, /data-hidden-section-title-icon/);
   assert.doesNotMatch(html, /hidden-world-welcome-icon|data-hidden-section-icon/);
-  assert.doesNotMatch(application, /hiddenTerms|privateSearch/);
+  assert.match(application, /core\.queryTerms\(resourceSearch\.value\)[\s\S]*const sites = allSites\.filter[\s\S]*const typeSites = sites\.filter/);
+  assert.match(application, /resourceSearch\.disabled = true;\s*resourceSearch\.value = ""/);
   assert.match(application, /privateType:\s*"all"/);
   assert.match(application, /已购应用/);
   assert.match(application, /fa-layer-group[\s\S]*fa-mobile-alt[\s\S]*fa-globe[\s\S]*fa-archive[\s\S]*fa-tags/);
@@ -400,7 +413,8 @@ test("private collection keeps only its managed type filter and App Store region
   assert.match(application, /function createPrivateTypeGroup\(type, sites\)[\s\S]*privateCollection: true,[\s\S]*category: type/);
   assert.match(application, /hiddenSitesRoot\.classList\.toggle\("is-grouped-private", groupPrivateSites\)/);
   assert.match(application, /appStoreRegionNames\[site\.appStoreRegion\] \|\| "地区未设置"/);
-  assert.match(application, /privateTools\.hidden = false;[\s\S]*resourceSearch\.parentElement\.hidden = isPrivate/);
+  assert.match(application, /resourceSearch\.disabled = false;[\s\S]*"搜索私人收藏" : "搜索隐藏资源"/);
+  assert.match(application, /listenForSearch\(resourceSearch,[\s\S]*if \(state\.hidden\) renderHiddenSection\(\)/);
   const stylesheet = fs.readFileSync(path.join(repositoryRoot, "assets/css/sakura.css"), "utf8");
   assert.match(stylesheet, /\.private-collection-tools\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
   assert.match(stylesheet, /\.hidden-world-notice\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
@@ -611,7 +625,8 @@ test("segmented controls use one sliding indicator without bounce", () => {
   assert.doesNotMatch(stylesheet, /\.filter-chip-count\s*\{[^}]*(?:background|border|padding):/);
   assert.match(stylesheet, /\.category-bar \.filter-chip,[^{]*\{\s*-webkit-tap-highlight-color: transparent;/);
   assert.match(stylesheet, /\.category-bar \.filter-chip:active\s*\{\s*color: var\(--primary-strong\);\s*\}/);
-  assert.match(stylesheet, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.category-bar \.filter-chip:active\s*\{\s*background:/);
+  assert.match(stylesheet, /@media \(hover: hover\) and \(pointer: fine\)[\s\S]*\.category-bar \.filter-chip::before\s*\{[^}]*inset: calc\(var\(--track-edge\) - 2px \+ var\(--hit-extension\)\) 0;/);
+  assert.match(stylesheet, /\.filter-chip:not\(\.is-active\):hover::before\s*\{\s*background:/);
   assert.match(stylesheet, /\.category-bar \.filter-chip:focus-visible\s*\{[^}]*outline-offset:\s*-2px;/);
   assert.match(stylesheet, /\.search-result strong\s*\{[^}]*color:\s*var\(--primary-strong\);/);
   assert.match(stylesheet, /\.filter-chip-count\s*\{[^}]*margin-left:\s*6px;/s);

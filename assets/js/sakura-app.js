@@ -296,7 +296,7 @@
     const clearRecent = document.querySelector("[data-clear-recent]");
     const returnHome = document.querySelector("[data-return-home]");
     const contentUtilities = document.querySelector(".content-utilities");
-    const shortcut = document.querySelector(".search-shortcut");
+    const shortcut = searchForm?.querySelector(".search-shortcut");
     const siteHeader = document.querySelector(".site-header");
     const homeNavLink = document.querySelector("[data-home-nav]");
     const historyNavLink = document.querySelector("[data-history-nav]");
@@ -319,6 +319,8 @@
     const hiddenEmptyMessage = document.querySelector("[data-hidden-section-empty-message]");
     const hiddenNotice = document.querySelector("[data-hidden-section-notice]");
     const resourceSearch = document.querySelector("[data-resource-search]");
+    const resourceClear = document.querySelector("[data-resource-clear]");
+    const resourceShortcut = document.querySelector("[data-resource-shortcut]");
     const privateTools = document.querySelector("[data-private-collection-tools]");
     const privateTypeFilter = document.querySelector("[data-private-type-filter]");
     const privateResultSummary = document.querySelector("[data-private-result-summary]");
@@ -369,7 +371,9 @@
     }
 
     const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
-    if (shortcut) shortcut.textContent = /Mac|iPhone|iPad|iPod/i.test(platform) ? "⌘ K" : "Ctrl K";
+    for (const hint of [shortcut, resourceShortcut]) {
+      if (hint) hint.textContent = /Mac|iPhone|iPad|iPod/i.test(platform) ? "⌘ K" : "Ctrl K";
+    }
 
     function restoreUrlState() {
       const params = new URLSearchParams(window.location.search);
@@ -1039,7 +1043,7 @@
       const isPrivate = hiddenConfig.id === "private-collection";
       const privateTypes = privateTypeDefinitions();
       if (!privateTypes.some(type => type.id === state.privateType)) state.privateType = "all";
-      const terms = isPrivate ? [] : core.queryTerms(resourceSearch.value);
+      const terms = core.queryTerms(resourceSearch.value);
       const sites = allSites.filter(site => {
         const id = hiddenCategory(site);
         if (state.privateType !== "all" && id !== state.privateType) return false;
@@ -1049,7 +1053,7 @@
       const fragment = document.createDocumentFragment();
       if (groupPrivateSites) {
         privateTypes.filter((type) => type.id !== "all").forEach((type) => {
-          const typeSites = allSites.filter((site) => hiddenCategory(site) === type.id);
+          const typeSites = sites.filter((site) => hiddenCategory(site) === type.id);
           if (typeSites.length) fragment.appendChild(createPrivateTypeGroup(type, typeSites));
         });
       } else {
@@ -1079,7 +1083,8 @@
       if (privateTools) {
         privateTools.hidden = false;
         privateTools.setAttribute("aria-hidden", "false");
-        resourceSearch.parentElement.hidden = isPrivate;
+        resourceClear.classList.toggle("is-visible", Boolean(resourceSearch.value));
+        resourceShortcut.hidden = Boolean(resourceSearch.value);
       }
       if (privateTypeFilter) {
         const typeCounts = privateTypes.map((type) => type.id === "all" ? allSites.length : allSites.filter((site) => hiddenCategory(site) === type.id).length);
@@ -1233,6 +1238,11 @@
 
     function enterHiddenSection() {
       if (!hiddenConfig || !hiddenPanel || state.hidden) return;
+      const isPrivate = hiddenConfig.id === "private-collection";
+      resourceSearch.value = "";
+      resourceSearch.disabled = false;
+      resourceSearch.placeholder = isPrivate ? "搜索收藏、描述或分类…" : "搜索资源、描述或分类…";
+      resourceSearch.setAttribute("aria-label", isPrivate ? "搜索私人收藏" : "搜索隐藏资源");
       normalScrollY = window.scrollY;
       state.hidden = true;
       idleDeadline = Date.now() + idleLimit;
@@ -1280,9 +1290,31 @@
       });
     }
 
-    resourceSearch?.addEventListener("input", () => {
-      if (state.hidden && hiddenConfig?.id === "new-world") renderHiddenSection();
+    // Defer filtering until the IME commits. Some browsers also send a final input event.
+    function listenForSearch(input, apply) {
+      let composing = false;
+      const finish = () => {
+        composing = false;
+        apply();
+      };
+      input.addEventListener("compositionstart", () => { composing = true; });
+      input.addEventListener("compositionend", finish);
+      input.addEventListener("blur", () => { if (composing) finish(); });
+      input.addEventListener("input", event => {
+        if (!composing && !event.isComposing) apply();
+      });
+    }
+
+    listenForSearch(resourceSearch, () => {
+      if (state.hidden) renderHiddenSection();
     });
+
+    function clearResourceSearch() {
+      resourceSearch.value = "";
+      renderHiddenSection();
+      resourceSearch.focus();
+    }
+    resourceClear.addEventListener("click", clearResourceSearch);
 
     privateTypeFilter?.addEventListener("click", (event) => {
       const button = event.target.closest("[data-private-type]");
@@ -1366,7 +1398,13 @@
       if (hiddenPanel) hiddenPanel.hidden = true;
       hiddenSitesRoot?.replaceChildren();
       hiddenConfig = null;
-      if (resourceSearch) resourceSearch.value = "";
+      resourceSearch.disabled = true;
+      resourceSearch.value = "";
+      resourceSearch.removeAttribute("placeholder");
+      resourceSearch.setAttribute("aria-label", "搜索当前板块");
+      resourceClear.classList.remove("is-visible");
+      resourceShortcut.hidden = false;
+      if (shortcut) shortcut.hidden = false;
       hiddenSitesRoot?.classList.remove("is-grouped-private");
       for (const node of [hiddenName, hiddenWelcome, hiddenEyebrow, hiddenCount, hiddenExitLabel,
         hiddenEmptyTitle, hiddenEmptyMessage, privateResultSummary]) {
@@ -1561,12 +1599,12 @@
     });
 
     if (search) {
-      search.addEventListener("input", () => {
+      listenForSearch(search, () => {
         const value = search.value;
         if (state.hidden) return;
         state.terms = core.queryTerms(value);
-        clear?.classList.toggle("is-visible", Boolean(state.terms.length));
-        if (shortcut) shortcut.hidden = Boolean(state.terms.length);
+        clear?.classList.toggle("is-visible", Boolean(value));
+        if (shortcut) shortcut.hidden = Boolean(value);
         updateUrlState();
         render();
       });
@@ -1597,21 +1635,17 @@
       });
 
       document.addEventListener("keydown", (event) => {
-        if (entryDialog.open || document.querySelector(".manual-copy[open]")) return;
+        if (event.isComposing || entryDialog.open || document.querySelector(".manual-copy[open]")) return;
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
           event.preventDefault();
-          if (state.hidden && hiddenConfig?.id === "new-world") resourceSearch.focus();
-          else if (state.hidden) hiddenExit?.focus();
-          else {
-            search.focus();
-            search.select();
-          }
+          const target = state.hidden ? resourceSearch : search;
+          target.focus();
+          target.select();
         }
         if (event.key === "Escape" && state.hidden) {
           event.preventDefault();
           if (document.activeElement === resourceSearch && resourceSearch.value) {
-            resourceSearch.value = "";
-            renderHiddenSection();
+            clearResourceSearch();
           } else exitHiddenSection();
         } else if (event.key === "Escape" && (document.activeElement === search || search.value)) {
           search.value = "";
