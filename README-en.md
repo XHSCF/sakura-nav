@@ -11,10 +11,6 @@ I use this site to keep my bookmarks in one place. I can save a streaming site, 
 - **Change the appearance.** Pick an accent color from the palette. Light and dark modes can follow the system or be set manually.
 - **Open a hidden collection.** Choose “芝麻开门” in the top-right menu. A fresh deployment has no default passphrases. In the admin dashboard, open “设置与备份” (Settings and backup), set different passphrases for New World and Private Collection, and enable each collection. You can change them there later. Leave the passphrase fields blank to keep the current passphrase.
 
-## Local demo
-
-Run `node tools/demo.cjs` from the repository root and open the [local demo](http://127.0.0.1:8000/). Choose “芝麻开门” and enter `123` for New World or `321` for Private Collection. **These codes are for the local demo only** and open sample cards. Press Ctrl+C to stop.
-
 ## Homepage preview
 
 ![Desktop homepage in dark mode with search, categories and site cards](docs/screenshots/desktop-dark.png)
