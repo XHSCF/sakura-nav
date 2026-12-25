@@ -34,10 +34,11 @@ class TestD1Statement {
 }
 
 class TestD1Database {
-  constructor() {
+  constructor(maxMigration = Infinity) {
     this.database = new DatabaseSync(":memory:");
     this.database.exec("PRAGMA foreign_keys = ON");
     for (const migration of fs.readdirSync(path.join(root, "migrations")).filter((name) => name.endsWith(".sql")).sort()) {
+      if (parseInt(migration, 10) > maxMigration) break;
       this.database.exec(fs.readFileSync(path.join(root, "migrations", migration), "utf8"));
     }
   }
@@ -242,13 +243,33 @@ test("loopback demo serves only exact fixture matches and public files", async (
   assert.doesNotMatch(await snapshot.text(), /demo-world|demo-private|passphrase/);
 });
 
-test("fresh production database has no working example credentials", async () => {
+test("fresh database enables both initial passphrases and rejects the obsolete seed", async () => {
   const { default: worker } = await workerPromise;
   const DB = new TestD1Database();
-  for (const passphrase of ["123", "321", "开门"]) {
+  for (const [passphrase, id] of [["123", "new-world"], ["321", "private-collection"], ["开门", null]]) {
     const response = await worker.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase } }), { DB });
-    assert.equal(response.status, 403);
-    assert.equal((await response.json()).data, undefined);
+    assert.equal(response.status, id ? 200 : 403);
+    const { data } = await response.json();
+    assert.equal(data?.id, id ?? undefined);
+    assert.doesNotMatch(JSON.stringify(data || {}), /passphrase/i);
+  }
+});
+
+test("initial access migration preserves existing credentials and disabled collections", () => {
+  const sql = fs.readFileSync(path.join(root, "migrations/0013_initial_collection_access.sql"), "utf8");
+  for (const change of [
+    "UPDATE hidden_collections SET passphrase='custom-' || id",
+    "UPDATE hidden_collections SET passphrase='custom' WHERE id='private-collection'",
+    "UPDATE hidden_collections SET enabled=0 WHERE id='new-world'",
+    "UPDATE audit_logs SET created_at='2020-01-01 00:00:00'"
+  ]) {
+    const db = new TestD1Database(12).database;
+    db.exec(change);
+    const read = () => db.prepare("SELECT * FROM hidden_collections ORDER BY id").all();
+    const before = read();
+    db.exec(sql);
+    assert.deepEqual(read(), before);
+    assert.equal(db.prepare("SELECT value FROM settings WHERE key='content_revision'").get().value, "6");
   }
 });
 
@@ -278,11 +299,11 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   const initialData = (await dataResponse.json()).data;
   assert.ok(initialData.categories.length > 0);
   assert.ok(initialData.sites.length > 0);
-  assert.equal(initialData.revision, 6);
+  assert.equal(initialData.revision, 7);
   assert.equal(initialData.systemStatus.schemaVersion, 11);
-  assert.equal(initialData.systemStatus.contentRevision, 6);
+  assert.equal(initialData.systemStatus.contentRevision, 7);
   assert.deepEqual(new Set(initialData.hiddenCollections.map((collection) => collection.id)), new Set(["new-world", "private-collection"]));
-  assert.equal(initialData.hiddenCollections.find((collection) => collection.id === "private-collection").enabled, false);
+  assert.ok(initialData.hiddenCollections.every(item => item.enabled && item.hasPassphrase && item.usesDefaultPassphrase));
   assert.deepEqual(initialData.hiddenCollections.find((collection) => collection.id === "private-collection").privateTypes.map(({ id, name, icon }) => ({ id, name, icon })), [
     { id: "all", name: "全部", icon: "fa-layer-group" },
     { id: "app", name: "已购应用", icon: "fa-mobile-alt" },
@@ -405,9 +426,8 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   assert.equal((await missingRevisionResponse.json()).code, "CONTENT_REVISION_REQUIRED");
 
   const newWorld = currentAdminData.hiddenCollections.find((collection) => collection.id === "new-world");
-  assert.equal(newWorld.hasPassphrase, false);
-  assert.equal(newWorld.enabled, false);
-  for (const passphrase of ["", "123", "321", "开门"]) {
+  assert.equal(newWorld.usesDefaultPassphrase, true);
+  for (const passphrase of ["123", "321", "开门"]) {
     const response = await module.default.fetch(request("/api/admin/hidden-collections/new-world", {
       method: "PUT", body: { ...newWorld, enabled: true, passphrase },
       cookie, csrf: login.csrf, revision: currentAdminData.revision
@@ -620,6 +640,11 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   assert.equal(duplicatePassphrase.status, 409);
   assert.equal((await duplicatePassphrase.json()).code, "DUPLICATE_PASSPHRASE");
 
+  assert.ok(latest.hiddenCollections.every(item => item.hasPassphrase && !item.usesDefaultPassphrase));
+  for (const passphrase of ["123", "321"]) {
+    const result = await module.default.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase } }), env);
+    assert.equal(result.status, 403);
+  }
   const credentials = async () => (await env.DB.prepare("SELECT id, passphrase FROM hidden_collections ORDER BY id").all()).results;
   const before = await credentials();
   assert.ok(before.every(row => row.passphrase.startsWith("pbkdf2-sha256$")));

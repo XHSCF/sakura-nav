@@ -781,16 +781,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 .private-type-settings {
-  margin: 18px 0 0;
+  min-width: 0;
+  margin-right: auto;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
 
+.collection-settings-card .settings-save-row { flex-wrap: wrap; }
+.private-type-settings[open] { flex: 0 0 100%; }
 .private-type-settings > summary {
   display: flex;
-  min-height: 48px;
+  min-height: 38px;
+  font-size: 13px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -805,7 +809,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .private-type-settings > summary::-webkit-details-marker { display: none; }
 .private-type-settings > summary::after { content: "\f078"; color: var(--primary-strong); font: 900 12px/1 "Font Awesome 5 Free"; transition: transform .2s ease; }
 .private-type-settings[open] > summary::after { transform: rotate(180deg); }
-.private-type-settings > summary small { margin-left: auto; color: var(--muted); font-size: 10.5px; font-weight: 700; }
 
 .private-type-settings > p {
   margin: 0;

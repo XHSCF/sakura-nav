@@ -643,7 +643,7 @@ function validateHiddenCollectionPayload(payload, { allowEmptyPassphrase = false
 }
 
 function safeHiddenCollection(collection) {
-  const { passphrase, hasPassphrase, createdAt, updatedAt, ...safe } = collection;
+  const { passphrase, hasPassphrase, usesDefaultPassphrase, createdAt, updatedAt, ...safe } = collection;
   return safe;
 }
 
@@ -973,7 +973,11 @@ async function adminData(env) {
   return {
     categories,
     sites,
-    hiddenCollections: hiddenCollections.map(({ passphrase, ...item }) => ({ ...item, hasPassphrase: Boolean(passphrase) })),
+    hiddenCollections: await Promise.all(hiddenCollections.map(async ({ passphrase, ...item }) => ({
+      ...item,
+      hasPassphrase: Boolean(passphrase),
+      usesDefaultPassphrase: await matchesEntry(item.id === "private-collection" ? "321" : "123", passphrase)
+    }))),
     announcement: announcementForAdmin(settings),
     revision,
     systemStatus: {
@@ -1144,7 +1148,7 @@ async function handleHiddenCollectionSettings(request, env, collectionId = "") {
   const collection = validateHiddenCollectionPayload(payload, { fixedId: id, allowEmptyPassphrase: Boolean(existing.passphrase) });
   if (collection.passphrase) {
     if (["123", "321", "开门"].includes(collection.passphrase)) {
-      throw new ApiError("请使用独立口令，不能使用公开的示例口令。");
+      throw new ApiError("请使用独立口令，不能使用公开的初始口令。");
     }
     for (const duplicate of rows) {
       if (duplicate.id !== id && await matchesEntry(collection.passphrase, duplicate.passphrase)) {

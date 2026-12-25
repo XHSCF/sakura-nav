@@ -1171,16 +1171,22 @@
       form.elements.icon.value = settings.icon || (form.dataset.collectionId === "private-collection" ? "fa-lock" : "fa-door-open");
       form.elements.eyebrow.value = settings.eyebrow || (form.dataset.collectionId === "private-collection" ? "PRIVATE COLLECTION" : "SECRET COLLECTION");
       form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
-      const demoCode = form.dataset.collectionId === "private-collection" ? "321" : "123";
+      const initialCode = form.dataset.collectionId === "private-collection" ? "321" : "123";
       form.elements.passphrase.placeholder = settings.hasPassphrase
         ? "留空保留原口令"
         : "无默认口令，请设置独立口令";
       form.elements.passphraseConfirm.placeholder = settings.hasPassphrase
         ? "修改时请再次输入新口令"
         : "请再次输入新口令";
-      form.querySelector("[data-passphrase-status]").textContent = settings.hasPassphrase
-        ? "已设置。修改时请使用与另一板块不同的口令。"
-        : `口令 ${demoCode} 仅供本地演示。正式启用前，请为两个板块设置不同的口令。`;
+      const status = form.querySelector("[data-passphrase-status]");
+      if (settings.usesDefaultPassphrase) {
+        form.elements.passphrase.placeholder = `留空保留默认口令 ${initialCode}`;
+        status.textContent = `默认口令 ${initialCode} 已公开，请在存入私人内容前修改。`;
+      } else {
+        status.textContent = settings.hasPassphrase
+          ? "已设置。请使用与另一板块不同的口令。"
+          : "未设置。启用前请填写两次独立口令。";
+      }
       form.elements.welcome.value = settings.welcome || "";
       form.elements.enabled.checked = settings.enabled === true;
       if (form.dataset.collectionId === "private-collection") {
