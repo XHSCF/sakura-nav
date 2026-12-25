@@ -48,6 +48,7 @@ class TestD1Database {
 
   prepare(sql) { return new TestD1Statement(this.database, sql); }
   async batch(statements) {
+    assert.equal(arguments.length, 1, "D1 batch accepts only statements");
     this.database.exec("BEGIN");
     try {
       const results = statements.map((statement) => statement.runSync());
@@ -307,6 +308,9 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   assert.ok(initialData.sites.length > 0);
   assert.equal(initialData.revision, 8);
   assert.equal(initialData.systemStatus.schemaVersion, 15);
+  assert.equal(initialData.systemStatus.batchSiteLimit, 50);
+  assert.equal(initialData.systemStatus.copyTextLimit, 10000);
+  assert.equal(initialData.systemStatus.backupByteLimit, 10 * 1024 * 1024);
   assert.equal(initialData.systemStatus.contentRevision, 8);
   assert.deepEqual(new Set(initialData.hiddenCollections.map((collection) => collection.id)), new Set(["new-world", "private-collection"]));
   assert.ok(initialData.hiddenCollections.every(item => item.enabled && item.hasPassphrase && item.usesDefaultPassphrase));
@@ -974,6 +978,12 @@ test("scoped categories preserve membership, isolate unlocks and reject nonempty
   const unlocked = await unlock("fixture-new-world");
   assert.equal(unlocked.resourceTypes[1].name, "新名称");
   assert.deepEqual(unlocked.sites.map(s => s.id), worldIds);
+  for (const site of unlocked.sites) {
+    assert.equal(site.hiddenCategoryId, "extra");
+    for (const key of ["isHidden", "hiddenCollectionId", "archivedRegion", "status", "sortOrder", "createdAt", "updatedAt"]) {
+      assert.equal(Object.hasOwn(site, key), false, key);
+    }
+  }
   assert.equal(unlocked.privateTypes, undefined);
   assert.equal((await unlock("fixture-private-collection")).resourceTypes, undefined);
   const card = { id: "test-ios", isHidden: true, hiddenCollectionId: "private-collection", privateType: "app",
@@ -1049,7 +1059,7 @@ test("initial collection credentials protect publications, imports and restores 
   await write("sites", world, 409);
 });
 
-test("large backups, bounded version chunks, legacy names and 500-card reorder", async () => {
+async function replacementFixture() {
   const { default: worker } = await workerPromise;
   const DB = new TestD1Database();
   const env = { DB, ADMIN_USERNAME: "demo", ADMIN_PASSWORD: "local-fixture", ADMIN_SESSION_SECRET: "session-secret-for-local-tests-only-000" };
@@ -1068,6 +1078,33 @@ test("large backups, bounded version chunks, legacy names and 500-card reorder",
     assert.equal(res.status, expected, path + " " + (result.error || ""));
     if (res.ok && path !== "import/validate") assert.equal(result.revision, ++revision);
   };
+  return { DB, read, write, data, currentRevision: () => revision };
+}
+
+test("legacy import preserves announcements and invalid replacements leave data untouched", async () => {
+  const { DB, read, write, data, currentRevision } = await replacementFixture();
+  const original = await read("export");
+  const world = original.hiddenCollections.find(item => item.id === "new-world");
+  const legacy = { version: 1, categories: original.categories, sites: [], hiddenSection: world };
+  await write("announcement", "PUT", { enabled: true, text: "保留旧公告" });
+  await write("import", "POST", legacy);
+  assert.equal((await data()).announcement.text, "保留旧公告");
+  const current = await read("export");
+  const card = { id: "conflict", name: "混合字段", category: current.categories[0].id,
+    url: "https://example.test/conflict", description: "测试", addedAt: "2026-01-01" };
+  for (const fields of [{ isHidden: "true" }, { hiddenCollectionId: "new-world" }, { hiddenCategoryId: "resource" }]) {
+    await write("import/validate", "POST", { ...current, sites: [{ ...card, ...fields }] }, 400);
+  }
+  const broken = { ...current, version: 5, sites: [card, card] };
+  const version = (await read("versions")).data.versions[0];
+  DB.database.prepare("UPDATE content_versions SET snapshot_json=? WHERE id=?").run(JSON.stringify(broken), version.id);
+  await write("versions/" + version.id + "/restore", "POST", {}, 409);
+  assert.equal((await data()).revision, currentRevision());
+  assert.deepEqual((await read("export")).sites, []);
+});
+
+test("large backups, bounded version chunks, legacy names and 500-card reorder", async () => {
+  const { DB, read, write, data, currentRevision } = await replacementFixture();
   const backup = await read("export");
   const [a, b] = backup.hiddenCollections;
   await write("hidden-collections/" + b.id, "PUT", { ...b, name: a.name }, 400);
@@ -1106,7 +1143,7 @@ test("large backups, bounded version chunks, legacy names and 500-card reorder",
   await write(restore, "POST", {}, 409);
   DB.database.prepare("DELETE FROM content_version_chunks WHERE revision=? AND part=0").run(version.revision);
   await write(restore, "POST", {}, 409);
-  assert.equal((await data()).revision, revision);
+  assert.equal((await data()).revision, currentRevision());
   DB.database.prepare("DELETE FROM content_versions WHERE revision=?").run(version.revision);
   assert.equal(DB.database.prepare("SELECT count(*) AS n FROM content_version_chunks WHERE revision=?").get(version.revision).n, 0);
 });

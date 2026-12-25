@@ -15,8 +15,10 @@ const CLICK_ANALYTICS_RETENTION_DAYS = 90;
 const AUDIT_RETENTION_DAYS = 180;
 const CONTENT_REVISION_HEADER = "X-Sakura-Revision";
 const DATABASE_SCHEMA_VERSION = 15;
-const CARD_BYTE_LIMIT = 8 * 1024 * 1024;
-const BACKUP_BYTE_LIMIT = 10 * 1024 * 1024;
+const MIB = 1024 * 1024;
+const CARD_BYTE_LIMIT = 8 * MIB;
+const BACKUP_BYTE_LIMIT = 10 * MIB;
+const COPY_TEXT_LIMIT = 10000;
 const MAX_SITE_COUNT = 500;
 const MAX_CATEGORY_COUNT = 50;
 const MAX_BATCH_SITE_COUNT = 50;
@@ -140,10 +142,12 @@ export async function secureEqual(left, right) {
 }
 
 async function readJson(request, maximumBytes = MAX_JSON_BYTES) {
+  const tooLarge = () => new ApiError(maximumBytes === BACKUP_BYTE_LIMIT
+    ? `提交内容不能超过 ${maximumBytes / MIB} MiB。` : "提交内容过大。", 413, "PAYLOAD_TOO_LARGE");
   const declaredLength = Number(request.headers.get("Content-Length") || 0);
-  if (declaredLength > maximumBytes) throw new ApiError("提交内容过大。", 413, "PAYLOAD_TOO_LARGE");
+  if (declaredLength > maximumBytes) throw tooLarge();
   const text = await request.text();
-  if (encoder.encode(text).byteLength > maximumBytes) throw new ApiError("提交内容过大。", 413, "PAYLOAD_TOO_LARGE");
+  if (encoder.encode(text).byteLength > maximumBytes) throw tooLarge();
   try {
     return text ? JSON.parse(text) : {};
   } catch (_) {
@@ -320,7 +324,7 @@ async function recordSiteClick(env, siteId) {
       env.DB.prepare("INSERT OR REPLACE INTO site_click_guard(id, valid) VALUES (1, CASE WHEN COALESCE((SELECT clicks FROM site_click_minute WHERE minute_bucket=?), 0)<? THEN 1 ELSE 0 END)").bind(minuteBucket, clickLimit),
       env.DB.prepare("INSERT INTO site_click_minute(minute_bucket, clicks) VALUES (?, 1) ON CONFLICT(minute_bucket) DO UPDATE SET clicks=clicks+1").bind(minuteBucket),
       env.DB.prepare("INSERT INTO site_click_daily(site_id, day, clicks, updated_at) VALUES (?, ?, 1, CURRENT_TIMESTAMP) ON CONFLICT(site_id, day) DO UPDATE SET clicks=clicks+1, updated_at=CURRENT_TIMESTAMP").bind(siteId, beijingDay)
-    ], `添加卡片：${site.name}`);
+    ]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/site_click_limit_must_match/i.test(message)) return;
@@ -446,14 +450,16 @@ export function validateCategoryPayload(payload) {
 const ACTION_TAG = "sakura:card-actions:v1:";
 function copyValue(value, url) {
   if (value == null) return null;
-  if (typeof value !== "string" || !value.trim() || value.length > 10000 || url) {
-    throw new ApiError("复制内容须为 1–10000 个字符，且不能同时填写链接。");
+  if (typeof value !== "string" || !value.trim() || value.length > COPY_TEXT_LIMIT || url) {
+    throw new ApiError(`复制内容须为 1–${COPY_TEXT_LIMIT} 个字符，且不能同时填写链接。`);
   }
   return value;
 }
 
 export function validateSitePayload(payload, categoryIds = new Set(), hiddenCollectionIds = new Set(["new-world"]), { allowLegacyPrivateType = true } = {}) {
   const hidden = payload?.isHidden === true;
+  if (payload?.isHidden != null && typeof payload.isHidden !== "boolean") throw new ApiError("卡片隐藏状态必须为布尔值。");
+  if (!hidden && payload?.hiddenCollectionId != null) throw new ApiError("公开卡片不能指定隐藏板块。");
   const category = hidden ? null : validateId(payload?.category, "所属分类");
   if (!hidden && !categoryIds.has(category)) throw new ApiError("请选择有效的所属分类。");
   const hiddenCollectionId = hidden ? validateId(payload?.hiddenCollectionId || "new-world", "隐藏收藏 ID") : null;
@@ -517,6 +523,19 @@ export function validateSitePayload(payload, categoryIds = new Set(), hiddenColl
     status,
     maintenanceStatus
   };
+}
+
+function siteScope(site) {
+  return site.isHidden ? site.hiddenCollectionId || "new-world" : "public";
+}
+
+function siteCategory(site) {
+  switch (siteScope(site)) {
+    case "private-collection": return site.privateType;
+    case "new-world": return site.hiddenCategoryId;
+    case "public": return site.category;
+    default: return null;
+  }
 }
 
 function rowToSite(row) {
@@ -635,7 +654,7 @@ function collectionTypes(collection) {
 function validateTypes(source, id) {
   const values = source ?? (id === "private-collection" ? defaultPrivateTypeDisplays() : worldDefaults);
   if (!Array.isArray(values) || values.length > MAX_CATEGORY_COUNT + 1 || values[0]?.id !== "all") {
-    throw new ApiError("分类列表必须以全部开头，最多包含 50 个普通分类。");
+    throw new ApiError(`分类列表必须以全部开头，最多包含 ${MAX_CATEGORY_COUNT} 个普通分类。`);
   }
   const types = values.map((item, index) => ({
     ...validateCategoryPayload(item), sortOrder: index, isVisible: !index || item.isVisible !== false
@@ -707,15 +726,6 @@ function expectedContentRevision(request) {
   }
   const revision = Number(value);
   if (!Number.isSafeInteger(revision)) throw new ApiError("内容版本号无效。", 400, "INVALID_CONTENT_REVISION");
-  return revision;
-}
-
-async function currentContentRevision(env) {
-  const value = await env.DB.prepare("SELECT value FROM settings WHERE key='content_revision'").first("value");
-  const revision = Number(value);
-  if (value === null || value === undefined || !Number.isSafeInteger(revision) || revision < 0) {
-    throw new ApiError("数据库维护尚未完成，请先应用最新 migration。", 503, "DATABASE_MIGRATION_REQUIRED");
-  }
   return revision;
 }
 
@@ -801,9 +811,9 @@ function chunksAvailable(env) {
 
 async function checkCapacity(env, sites) {
   const bytes = cardBytes(sites);
-  if (bytes > CARD_BYTE_LIMIT) throw new ApiError("卡片内容超过 8 MiB，请精简复制文本后再试。", 413, "CARD_CAPACITY");
+  if (bytes > CARD_BYTE_LIMIT) throw new ApiError(`卡片内容超过 ${CARD_BYTE_LIMIT / MIB} MiB，请精简复制文本后再试。`, 413, "CARD_CAPACITY");
   // Leave space for category metadata until the chunk table is installed.
-  if (bytes > 1024 * 1024 && !await chunksAvailable(env)) {
+  if (bytes > MIB && !await chunksAvailable(env)) {
     throw new ApiError("请先应用数据库迁移 0015。", 503, "DATABASE_MIGRATION_REQUIRED");
   }
 }
@@ -869,6 +879,11 @@ async function runContentMutation(request, env, statements, summary = "内容更
   return expected + 1;
 }
 
+// Strip internal fields only after all scope and visibility checks.
+function publicSite({ isHidden, hiddenCollectionId, sortOrder, status, createdAt, updatedAt, archivedRegion, ...site }) {
+  return site;
+}
+
 async function publicData(env) {
   const [categories, sites, settings] = await Promise.all([
     listCategories(env),
@@ -880,7 +895,7 @@ async function publicData(env) {
   return {
     allCategory: publicAll(JSON.parse(settings.public_all)),
     categories: categories.filter(c => usedIds.has(c.id)).map(({ sortOrder, isVisible, ...category }) => category),
-    sites: sites.filter((site) => visibleIds.has(site.category)).map(({ isHidden, sortOrder, status, createdAt, updatedAt, ...site }) => site),
+    sites: sites.filter(site => visibleIds.has(siteCategory(site))).map(publicSite),
     announcement: activeAnnouncement(settings),
     source: "database"
   };
@@ -923,7 +938,7 @@ function siteStatement(env, site, update = false, originalId = site.id) {
     ? ACTION_TAG + JSON.stringify({ singleLabel, urlLabel, copyText, secondaryCopyText, secondaryUrlLabel })
     : urlLabel;
   const values = [
-    site.name, site.description, site.category, site.isHidden ? 1 : 0, site.hiddenCollectionId, site.privateType || site.hiddenCategoryId, site.archivedRegion ? "app" : legacyType(site.privateType), site.appStoreRegion || site.archivedRegion, site.url, label,
+    site.name, site.description, site.category, site.isHidden ? 1 : 0, site.hiddenCollectionId, site.isHidden ? siteCategory(site) : null, site.archivedRegion ? "app" : legacyType(site.privateType), site.appStoreRegion || site.archivedRegion, site.url, label,
     site.secondaryUrl, site.secondaryUrl ? site.secondaryUrlLabel : null, JSON.stringify(site.keywords), site.addedAt,
     site.sortOrder, site.status, site.maintenanceStatus
   ];
@@ -1106,6 +1121,8 @@ async function adminData(env) {
       contentRevision: revision,
       siteCount: sites.length,
       siteLimit: MAX_SITE_COUNT,
+      batchSiteLimit: MAX_BATCH_SITE_COUNT,
+      copyTextLimit: COPY_TEXT_LIMIT,
       categoryCount: categories.length,
       categoryLimit: MAX_CATEGORY_COUNT,
       analyticsRetentionDays: Number.isInteger(configuredAnalyticsRetention) ? configuredAnalyticsRetention : ANALYTICS_RETENTION_DAYS,
@@ -1179,13 +1196,12 @@ async function handleBatchSiteCreate(request, env) {
   const payload = await readJson(request, BACKUP_BYTE_LIMIT);
   if (!Array.isArray(payload?.sites) || !payload.sites.length) throw new ApiError("请至少提供一张卡片。", 400, "INVALID_BATCH");
   if (payload.sites.length > MAX_BATCH_SITE_COUNT) throw new ApiError(`每次最多批量添加 ${MAX_BATCH_SITE_COUNT} 张卡片。`, 400, "BATCH_LIMIT_REACHED");
-  const [existingCount, categories, hiddenCollections, existingSites] = await Promise.all([
-    env.DB.prepare("SELECT COUNT(*) AS count FROM sites").first("count"),
+  const [categories, hiddenCollections, existingSites] = await Promise.all([
     listCategories(env, true),
     listHiddenCollections(env),
     listSites(env, { admin: true })
   ]);
-  if (Number(existingCount) + payload.sites.length > MAX_SITE_COUNT) {
+  if (existingSites.length + payload.sites.length > MAX_SITE_COUNT) {
     throw new ApiError(`添加后会超过 ${MAX_SITE_COUNT} 张卡片上限。`, 409, "SITE_LIMIT_REACHED");
   }
   const categoryIds = new Set(categories.map((category) => category.id));
@@ -1219,6 +1235,10 @@ async function handleBatchSiteCreate(request, env) {
   return json({ ok: true, created: sites.length, sites, revision }, 201);
 }
 
+function checkCategoryCapacity(count) {
+  if (count >= MAX_CATEGORY_COUNT) throw new ApiError(`每个板块最多包含 ${MAX_CATEGORY_COUNT} 个普通分类。`, 409, "CATEGORY_LIMIT_REACHED");
+}
+
 async function handleCategoryMutation(request, env, pathname) {
   await requireAdmin(env, request, true);
   const match = pathname.match(/^\/api\/admin\/categories(?:\/([a-z0-9-]+))?$/);
@@ -1227,7 +1247,7 @@ async function handleCategoryMutation(request, env, pathname) {
     const category = validateCategoryPayload(await readJson(request));
     if (category.id === "ppt") throw new ApiError("此分类 ID 已保留。");
     const count = Number(await env.DB.prepare("SELECT COUNT(*) AS count FROM categories").first("count"));
-    if (count >= MAX_CATEGORY_COUNT) throw new ApiError(`分类数量已达到 ${MAX_CATEGORY_COUNT} 个上限。`, 409, "CATEGORY_LIMIT_REACHED");
+    checkCategoryCapacity(count);
     await ensureCategoryUnique(env, category);
     const revision = await runContentMutation(request, env, [
       env.DB.prepare("INSERT INTO categories(id, name, icon, sort_order, is_visible) VALUES (?, ?, ?, ?, ?)")
@@ -1290,6 +1310,7 @@ async function handleScopedCategory(request, env, scope, id) {
     const index = types.findIndex(item => item.id === id);
     if (id && index < 0) throw new ApiError("分类不存在。", 404, "NOT_FOUND");
     if (method === "POST" && !id) {
+      checkCategoryCapacity(types.length - 1);
       action = "create";
       id = validateId(body?.id);
       types.push(body);
@@ -1303,7 +1324,7 @@ async function handleScopedCategory(request, env, scope, id) {
       types.splice(1, ids.length, ...ids.map(key => byId.get(key)));
     } else if (method === "DELETE" && index > 0) {
       const sites = await listSites(env, { admin: true, hiddenCollectionId: scope });
-      if (sites.some(site => (site.privateType || site.hiddenCategoryId) === id)) {
+      if (sites.some(site => siteCategory(site) === id)) {
         throw new ApiError("该分类中仍有卡片，请先移动或删除。", 409, "CATEGORY_NOT_EMPTY");
       }
       action = "delete";
@@ -1332,7 +1353,7 @@ async function handleMoveSites(request, env) {
   if (!destination || target === "all") throw new ApiError("目标分类不存在。");
   const selected = new Set(ids);
   const sites = (await listSites(env, { admin: true })).filter(site => selected.has(site.id));
-  if (sites.length !== ids.length || sites.some(site => (site.hiddenCollectionId || "public") !== scope)) {
+  if (sites.length !== ids.length || sites.some(site => siteScope(site) !== scope)) {
     throw new ApiError("只能移动同一板块内的卡片。");
   }
   const statements = [];
@@ -1385,17 +1406,22 @@ async function handleHiddenCollectionSettings(request, env, collectionId = "") {
   return json({ ok: true, revision });
 }
 
-async function handleAnnouncementSettings(request, env) {
-  await requireAdmin(env, request, true);
-  const announcement = validateAnnouncementPayload(await readJson(request, 16 * 1024));
+function announcementStatements(env, announcement) {
+  if (!announcement) return []; // v1 backups leave the current announcement intact.
   const values = {
     announcement_text: announcement.text,
     announcement_enabled: announcement.enabled ? "1" : "0",
     announcement_starts_at: announcement.startsAt,
     announcement_ends_at: announcement.endsAt
   };
+  return Object.entries(values).map(([key, value]) => env.DB.prepare("INSERT INTO settings(key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(key, value));
+}
+
+async function handleAnnouncementSettings(request, env) {
+  await requireAdmin(env, request, true);
+  const announcement = validateAnnouncementPayload(await readJson(request, 16 * 1024));
   const revision = await runContentMutation(request, env, [
-    ...Object.entries(values).map(([key, value]) => env.DB.prepare("INSERT INTO settings(key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(key, value)),
+    ...announcementStatements(env, announcement),
     auditStatement(env, "update", "announcement", "current", { enabled: announcement.enabled, scheduled: Boolean(announcement.startsAt || announcement.endsAt) })
   ], announcement.enabled ? "更新并启用临时公告" : "更新并停用临时公告");
   return json({ ok: true, announcement, revision });
@@ -1468,92 +1494,91 @@ function legacyHiddenCollections(hidden = {}) {
   ];
 }
 
-function validateHiddenCollectionsPayload(source, { snapshot = false } = {}) {
-  if (!Array.isArray(source) || source.length < 1 || source.length > 10) throw new ApiError(snapshot ? "历史版本的隐藏收藏不正确。" : "备份中的隐藏收藏不正确。", snapshot ? 409 : 400, snapshot ? "INVALID_CONTENT_VERSION" : "INVALID_BACKUP");
-  const collections = source.map((item) => validateHiddenCollectionPayload({ ...item, passphrase: "" }, { allowEmptyPassphrase: true }));
-  if (new Set(collections.map((item) => item.id)).size !== collections.length) {
-    throw new ApiError(snapshot ? "历史版本包含重复隐藏收藏。" : "备份中存在重复的隐藏收藏。", snapshot ? 409 : 400, snapshot ? "INVALID_CONTENT_VERSION" : "INVALID_BACKUP");
-  }
+function validateHiddenCollectionsPayload(source, invalid) {
   const supportedIds = new Set(["new-world", "private-collection"]);
-  if (collections.length !== supportedIds.size || collections.some((item) => !supportedIds.has(item.id))) {
-    throw new ApiError(snapshot ? "历史版本的隐藏收藏结构不受支持。" : "备份必须包含新世界和私人收藏。", snapshot ? 409 : 400, snapshot ? "INVALID_CONTENT_VERSION" : "INVALID_BACKUP");
+  if (!Array.isArray(source) || source.length !== supportedIds.size || source.some(item => !supportedIds.has(item?.id))) {
+    throw invalid("必须包含隐藏资源和私人收藏。");
   }
-  return collections;
+  if (new Set(source.map(item => item.id)).size !== source.length) throw invalid("包含重复隐藏收藏。");
+  // Legacy names may coincide. Only IDs determine ownership, and credentials stay in D1.
+  return source.map(item => validateHiddenCollectionPayload({ ...item, passphrase: "" }, { allowEmptyPassphrase: true }));
+}
+
+// Backups and revision snapshots use independent version numbers.
+function validateReplacement(payload, snapshot) {
+  const label = snapshot ? "历史版本" : "备份";
+  const invalid = message => new ApiError(label + message, 400, "INVALID_BACKUP");
+  const version = payload?.version;
+  if (!Number.isInteger(version) || version < 1 || version > (snapshot ? 5 : 7)
+      || !Array.isArray(payload.categories) || !Array.isArray(payload.sites)) {
+    throw invalid("格式不正确。");
+  }
+  if (payload.categories.length > MAX_CATEGORY_COUNT || payload.sites.length > MAX_SITE_COUNT) {
+    throw invalid(`最多支持 ${MAX_SITE_COUNT} 张卡片，每个板块最多 ${MAX_CATEGORY_COUNT} 个普通分类。`);
+  }
+  if (version === (snapshot ? 5 : 7) && (!payload.allCategory || !Array.isArray(payload.hiddenCollections)
+      || payload.hiddenCollections.some(c => !c || !Array.isArray(collectionTypes(c)))
+      || payload.sites.some(site => site?.isHidden && !siteCategory(site)))) {
+    throw invalid("缺少分类配置或卡片归属。");
+  }
+  const unique = (values, field) => {
+    const set = new Set(values);
+    if (set.size !== values.length) throw invalid(`中存在重复的${field}。`);
+    return set;
+  };
+  const byName = item => item.name.toLocaleLowerCase("zh-CN");
+  const categories = payload.categories.map(validateCategoryPayload);
+  const categoryIds = unique(categories.map(c => c.id), "分类 ID");
+  unique(categories.map(byName), "分类名称");
+  const allCategory = publicAll(payload.allCategory);
+  checkPublicAll(allCategory, categories);
+  const source = version >= (snapshot ? 2 : 3) ? payload.hiddenCollections : legacyHiddenCollections(payload.hiddenSection || {});
+  const hiddenCollections = validateHiddenCollectionsPayload(source, invalid);
+  const hiddenIds = categoryIndex(hiddenCollections);
+  const sites = payload.sites.map(site => validateSitePayload(site, categoryIds, hiddenIds));
+  unique(sites.map(site => site.id), "卡片 ID");
+  unique(sites.map(byName), "卡片名称");
+  unique(sites.flatMap(site => [site.url, site.secondaryUrl].filter(Boolean)), "卡片链接");
+  const announcement = snapshot || version >= 2 ? validateAnnouncementPayload(payload.announcement || {}) : null;
+  return { categories, sites, hiddenCollections, announcement, allCategory };
+}
+
+async function prepareReplacement(env, payload, { snapshot = false } = {}) {
+  let data;
+  try {
+    data = validateReplacement(payload, snapshot);
+  } catch (error) {
+    if (snapshot && error instanceof ApiError) throw new ApiError(error.message, 409, "INVALID_CONTENT_VERSION");
+    throw error;
+  }
+  await checkCapacity(env, data.sites);
+  await requireCollectionPasswords(env, data.sites, { restoring: true });
+  return data;
+}
+
+function replacementStatements(env, { categories, sites, hiddenCollections, announcement, allCategory }) {
+  return [
+    env.DB.prepare("DELETE FROM sites"),
+    env.DB.prepare("DELETE FROM categories"),
+    publicAllStatement(env, allCategory, categories),
+    ...hiddenCollections.map(collection => restoreCollection(env, collection)),
+    ...categories.map(category => env.DB.prepare("INSERT INTO categories(id, name, icon, sort_order, is_visible) VALUES (?, ?, ?, ?, ?)")
+      .bind(category.id, category.name, category.icon, category.sortOrder, category.isVisible ? 1 : 0)),
+    ...sites.map(site => siteStatement(env, site)),
+    ...announcementStatements(env, announcement)
+  ];
 }
 
 async function handleImport(request, env, validateOnly = false) {
   await requireAdmin(env, request, true);
-  const payload = await readJson(request, BACKUP_BYTE_LIMIT);
-  if (![1, 2, 3, 4, 5, 6, 7].includes(payload?.version) || !Array.isArray(payload.categories) || !Array.isArray(payload.sites)) throw new ApiError("备份文件格式不正确。 ");
-  if (payload.categories.length > MAX_CATEGORY_COUNT || payload.sites.length > MAX_SITE_COUNT) throw new ApiError("备份中的数据量超过限制。 ");
-  const categories = payload.categories.map(validateCategoryPayload);
-  const categoryIds = new Set(categories.map((category) => category.id));
-  if (categoryIds.size !== categories.length) throw new ApiError("备份中存在重复的分类 ID。 ");
-  if (new Set(categories.map((category) => category.name.toLocaleLowerCase("zh-CN"))).size !== categories.length) {
-    throw new ApiError("备份中存在重复的分类名称。 ");
-  }
-  if (payload.version === 7 && (!payload.allCategory || !Array.isArray(payload.hiddenCollections)
-      || payload.hiddenCollections.some(c => !c || !Array.isArray(collectionTypes(c)))
-      || payload.sites.some(site => site?.isHidden && !(site.hiddenCollectionId === "private-collection" ? site.privateType : site.hiddenCategoryId)))) {
-    throw new ApiError("备份缺少分类配置或卡片归属。");
-  }
-  const hiddenCollections = validateHiddenCollectionsPayload(payload.version >= 3 ? payload.hiddenCollections : legacyHiddenCollections(payload.hiddenSection || {}));
-  const hiddenCollectionIds = categoryIndex(hiddenCollections);
-  const sites = payload.sites.map((site) => validateSitePayload(site, categoryIds, hiddenCollectionIds));
-  if (new Set(sites.map((site) => site.id)).size !== sites.length) throw new ApiError("备份中存在重复的卡片 ID。 ");
-  if (new Set(sites.map((site) => site.name.toLocaleLowerCase("zh-CN"))).size !== sites.length) throw new ApiError("备份中存在重复的卡片名称。 ");
-  const importedUrls = sites.flatMap((site) => [site.url, site.secondaryUrl].filter(Boolean));
-  if (new Set(importedUrls).size !== importedUrls.length) throw new ApiError("备份中存在重复的卡片链接。 ");
-  const announcement = payload.version >= 2 ? validateAnnouncementPayload(payload.announcement || {}) : null;
-  checkPublicAll(publicAll(payload.allCategory), categories);
-  await checkCapacity(env, sites);
-  await requireCollectionPasswords(env, sites, { restoring: true });
+  const data = await prepareReplacement(env, await readJson(request, BACKUP_BYTE_LIMIT));
   if (validateOnly) return json({ ok: true });
-  const announcementSettings = announcement ? {
-    announcement_text: announcement.text,
-    announcement_enabled: announcement.enabled ? "1" : "0",
-    announcement_starts_at: announcement.startsAt,
-    announcement_ends_at: announcement.endsAt
-  } : {};
-  const statements = [
-    env.DB.prepare("DELETE FROM sites"),
-    env.DB.prepare("DELETE FROM categories"),
-    publicAllStatement(env, publicAll(payload.allCategory), categories),
-    ...hiddenCollections.map(collection => restoreCollection(env, collection)),
-    ...categories.map((category) => env.DB.prepare("INSERT INTO categories(id, name, icon, sort_order, is_visible) VALUES (?, ?, ?, ?, ?)").bind(category.id, category.name, category.icon, category.sortOrder, category.isVisible ? 1 : 0)),
-    ...sites.map((site) => siteStatement(env, site)),
-    ...Object.entries(announcementSettings).map(([key, value]) => env.DB.prepare("INSERT INTO settings(key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(key, value)),
-    env.DB.prepare("INSERT INTO audit_logs(action, entity_type, entity_id, details_json) VALUES ('import', 'backup', 'all', ?)").bind(JSON.stringify({ categories: categories.length, sites: sites.length }))
-  ];
-  const revision = await runContentMutation(request, env, statements, `导入备份：${sites.length} 张卡片`);
-  return json({ ok: true, categories: categories.length, sites: sites.length, revision });
-}
-
-function validateVersionSnapshot(snapshot) {
-  if (![1, 2, 3, 4, 5].includes(snapshot?.version) || !Array.isArray(snapshot.categories) || !Array.isArray(snapshot.sites)) {
-    throw new ApiError("历史版本内容已损坏，无法恢复。", 409, "INVALID_CONTENT_VERSION");
-  }
-  if (snapshot.categories.length > MAX_CATEGORY_COUNT || snapshot.sites.length > MAX_SITE_COUNT) {
-    throw new ApiError("历史版本的数据量超过当前限制。", 409, "INVALID_CONTENT_VERSION");
-  }
-  const categories = snapshot.categories.map(validateCategoryPayload);
-  const categoryIds = new Set(categories.map((category) => category.id));
-  if (categoryIds.size !== categories.length
-    || new Set(categories.map((category) => category.name.toLocaleLowerCase("zh-CN"))).size !== categories.length) {
-    throw new ApiError("历史版本包含重复分类。", 409, "INVALID_CONTENT_VERSION");
-  }
-  const hiddenCollections = validateHiddenCollectionsPayload(snapshot.version >= 2 ? snapshot.hiddenCollections : legacyHiddenCollections(snapshot.hiddenSection || {}), { snapshot: true });
-  const hiddenCollectionIds = categoryIndex(hiddenCollections);
-  const sites = snapshot.sites.map((site) => validateSitePayload(site, categoryIds, hiddenCollectionIds));
-  const names = sites.map((site) => site.name.toLocaleLowerCase("zh-CN"));
-  const urls = sites.flatMap((site) => [site.url, site.secondaryUrl].filter(Boolean));
-  if (new Set(sites.map((site) => site.id)).size !== sites.length
-    || new Set(names).size !== names.length
-    || new Set(urls).size !== urls.length) {
-    throw new ApiError("历史版本包含重复卡片或链接。", 409, "INVALID_CONTENT_VERSION");
-  }
-  const announcement = validateAnnouncementPayload(snapshot.announcement || {});
-  return { categories, sites, hiddenCollections, announcement, allCategory: publicAll(snapshot.allCategory) };
+  const counts = { categories: data.categories.length, sites: data.sites.length };
+  const revision = await runContentMutation(request, env, [
+    ...replacementStatements(env, data),
+    auditStatement(env, "import", "backup", "all", counts)
+  ], `导入备份：${counts.sites} 张卡片`);
+  return json({ ok: true, ...counts, revision });
 }
 
 async function handleContentVersions(request, env, pathname) {
@@ -1572,24 +1597,9 @@ async function handleContentVersions(request, env, pathname) {
     const versionId = Number(restoreMatch[1]);
     const row = await env.DB.prepare("SELECT id, revision, summary, snapshot_json FROM content_versions WHERE id=?").bind(versionId).first();
     if (!row) throw new ApiError("没有找到这个历史版本。", 404, "NOT_FOUND");
-    const snapshot = await readVersion(env, row);
-    const restored = validateVersionSnapshot(snapshot);
-    await checkCapacity(env, restored.sites);
-    await requireCollectionPasswords(env, restored.sites, { restoring: true });
-    const announcementSettings = {
-      announcement_text: restored.announcement.text,
-      announcement_enabled: restored.announcement.enabled ? "1" : "0",
-      announcement_starts_at: restored.announcement.startsAt,
-      announcement_ends_at: restored.announcement.endsAt
-    };
+    const restored = await prepareReplacement(env, await readVersion(env, row), { snapshot: true });
     const statements = [
-      env.DB.prepare("DELETE FROM sites"),
-      env.DB.prepare("DELETE FROM categories"),
-      publicAllStatement(env, restored.allCategory, restored.categories),
-      ...restored.hiddenCollections.map(collection => restoreCollection(env, collection)),
-      ...restored.categories.map((category) => env.DB.prepare("INSERT INTO categories(id, name, icon, sort_order, is_visible) VALUES (?, ?, ?, ?, ?)").bind(category.id, category.name, category.icon, category.sortOrder, category.isVisible ? 1 : 0)),
-      ...restored.sites.map((site) => siteStatement(env, site)),
-      ...Object.entries(announcementSettings).map(([key, value]) => env.DB.prepare("INSERT INTO settings(key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP").bind(key, value)),
+      ...replacementStatements(env, restored),
       auditStatement(env, "restore", "content-version", String(versionId), { sourceRevision: row.revision, summary: row.summary })
     ];
     const revision = await runContentMutation(request, env, statements, `恢复历史版本：修订 ${row.revision}`);
@@ -1641,14 +1651,14 @@ async function handlePublic(request, env, pathname, ctx) {
       return errorResponse("入口密码不正确。", 403, "INVALID_PASSPHRASE");
     }
     await env.DB.prepare("DELETE FROM login_attempts WHERE key=?").bind(unlockKey).run();
-    const sites = (await listSites(env, { hidden: true, hiddenCollectionId: collection.id })).map(({ isHidden, hiddenCollectionId, sortOrder, status, createdAt, updatedAt, ...site }) => site);
+    const sites = await listSites(env, { hidden: true, hiddenCollectionId: collection.id });
     const data = publicHiddenCollection(collection);
     const types = collectionTypes(data);
     const visible = new Set(types.slice(1).map(item => item.id));
-    const cards = sites.filter(site => visible.has(site.privateType || site.hiddenCategoryId));
-    const used = new Set(cards.map(site => site.privateType || site.hiddenCategoryId));
+    const cards = sites.filter(site => visible.has(siteCategory(site)));
+    const used = new Set(cards.map(siteCategory));
     data[collection.id === "private-collection" ? "privateTypes" : "resourceTypes"] = types.filter(item => item.id === "all" || used.has(item.id));
-    return json({ ok: true, data: { ...data, sites: cards.map(({ archivedRegion, ...site }) => site) } });
+    return json({ ok: true, data: { ...data, sites: cards.map(publicSite) } });
   }
   return errorResponse("接口不存在。", 404, "NOT_FOUND");
 }

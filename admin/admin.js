@@ -47,6 +47,12 @@
   const root = document.documentElement;
   const themeCore = window.SAKURA_CORE;
   const adminCore = window.SAKURA_ADMIN_CORE;
+  const MIB = 1024 * 1024;
+  // Defaults allow the previous Worker to serve the admin during rollout.
+  function contentLimits() {
+    return { siteLimit: 500, categoryLimit: 50, batchSiteLimit: 50, copyTextLimit: 10000,
+      backupByteLimit: 10 * MIB, ...state.data.systemStatus };
+  }
   const themeKey = "sakura-theme";
   const colorThemeKey = "sakura-color-theme";
   const sessionDraftKey = "sakura-admin-session-draft-v2";
@@ -662,12 +668,17 @@
     return [state.data.allCategory || { id: "all", name: "全部站点", icon: "fa-layer-group" }, ...state.data.categories];
   }
 
-  function siteCategory(site) {
-    return site.category || site.privateType || site.hiddenCategoryId;
+  function siteScope(site) {
+    return site.isHidden ? site.hiddenCollectionId || "new-world" : "public";
   }
 
-  function siteScope(site) {
-    return site.hiddenCollectionId || "public";
+  function siteCategory(site) {
+    switch (siteScope(site)) {
+      case "private-collection": return site.privateType;
+      case "new-world": return site.hiddenCategoryId ?? "resource";
+      case "public": return site.category;
+      default: return null;
+    }
   }
 
   function fillTypes(select, scope, selected, filter = false) {
@@ -679,13 +690,13 @@
   }
 
   function siteCategoryName(site) {
-    const scope = site.isHidden ? site.hiddenCollectionId || "new-world" : "public";
+    const scope = siteScope(site);
     const id = siteCategory(site) || (scope === "new-world" ? "resource" : "other");
     return categoriesFor(scope).find(c => c.id === id)?.name || "未分类";
   }
 
   function categoryLabel(site) {
-    return site.isHidden ? hiddenCollectionById(site.hiddenCollectionId)?.name || "隐藏收藏" : categoryById(site.category)?.name || site.category || "未分类";
+    return site.isHidden ? hiddenCollectionById(siteScope(site))?.name || "隐藏收藏" : categoryById(site.category)?.name || site.category || "未分类";
   }
 
   function categoryIcon(site) {
@@ -742,7 +753,7 @@
       const searchable = [site.id, site.name, site.description, site.url, site.singleLabel, site.urlLabel, site.secondaryUrl, site.secondaryUrlLabel, siteCategory(site), siteCategoryName(site), site.appStoreRegion, appStoreRegionNames[site.appStoreRegion], ...(site.keywords || [])].join(" ").toLocaleLowerCase("zh-CN");
       return (!query || searchable.includes(query))
         && (category === "all" || site.category === category)
-        && (visibility === "all" || (visibility === "public" ? !site.isHidden : site.hiddenCollectionId === visibility))
+        && (visibility === "all" || siteScope(site) === visibility)
         && (privateType === "all" || siteCategory(site) === privateType)
         && (appStoreRegion === "all" || (appStoreRegion === "unset" ? site.privateType === "app" && !site.appStoreRegion : site.appStoreRegion === appStoreRegion))
         && (status === "all" || site.status === status)
@@ -1348,7 +1359,7 @@
     document.querySelector("[data-system-capacity]").textContent = `内容容量：${formattedNumber(system.siteCount)} / ${formattedNumber(system.siteLimit)} 张卡片 · ${formattedNumber(system.categoryCount)} / ${formattedNumber(system.categoryLimit)} 个公开分类`;
     if (system.cardByteLimit) {
       const warning = system.cardBytes >= system.cardByteLimit * 0.8 ? "（已使用至少 80%，请注意长文本容量）" : "";
-      document.querySelector("[data-system-capacity]").textContent += " · 卡片内容 " + (system.cardBytes / 1048576).toFixed(2) + " / " + system.cardByteLimit / 1048576 + " MiB" + warning + " · 备份导入上限 " + system.backupByteLimit / 1048576 + " MiB";
+      document.querySelector("[data-system-capacity]").textContent += " · 卡片内容 " + (system.cardBytes / MIB).toFixed(2) + " / " + system.cardByteLimit / MIB + " MiB" + warning + " · 备份导入上限 " + system.backupByteLimit / MIB + " MiB";
       if (system.schemaVersion < 15) document.querySelector("[data-system-database]").textContent += " · 请先完成 0015 迁移以支持大版本";
     }
     document.querySelector("[data-system-retention]").textContent = `自动清理：访问 ${formattedNumber(system.analyticsRetentionDays)} 天 · 点击 ${formattedNumber(system.clickAnalyticsRetentionDays)} 天 · 修改记录 ${formattedNumber(system.auditRetentionDays)} 天`;
@@ -1395,6 +1406,10 @@
   async function loadData() {
     const { payload } = await api("/api/admin/data");
     state.data = payload.data;
+    const limits = contentLimits();
+    for (const field of [siteForm.elements.copyText, siteForm.elements.secondaryCopyText]) field.maxLength = limits.copyTextLimit;
+    const batchLimit = document.querySelector("[data-batch-limit]");
+    if (batchLimit) batchLimit.textContent = limits.batchSiteLimit;
     renderAll();
   }
 
@@ -1636,6 +1651,8 @@
 
   async function saveSite(event) {
     event.preventDefault();
+    const { siteLimit } = contentLimits();
+    if (!state.editingSiteId && state.data.sites.length >= siteLimit) return showToast(`卡片数量已达到 ${siteLimit} 张上限。`, true);
     const payload = sitePayloadFromForm();
     setFormBusy(siteForm, true);
     try {
@@ -1700,7 +1717,9 @@
     }
     try {
       if (!Array.isArray(rows) || !rows.length) throw new Error("请提供至少一张卡片组成的 JSON 数组。");
-      if (rows.length > 50) throw new Error("每次最多批量添加 50 张卡片。");
+      const { siteLimit, batchSiteLimit, copyTextLimit } = contentLimits();
+      if (rows.length > batchSiteLimit) throw new Error(`每次最多批量添加 ${batchSiteLimit} 张卡片。`);
+      if (state.data.sites.length + rows.length > siteLimit) throw new Error(`添加后会超过 ${siteLimit} 张卡片上限。`);
       const categoryIds = new Set(state.data.categories.map((category) => category.id));
       const knownIds = new Set(state.data.sites.map((site) => site.id));
       const knownNames = new Set(state.data.sites.map((site) => site.name.toLocaleLowerCase("zh-CN")));
@@ -1710,19 +1729,22 @@
         if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error(`第 ${number} 条必须是卡片对象。`);
         if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(row.id || ""))) throw new Error(`第 ${number} 条卡片 ID 不正确。`);
         if (!String(row.name || "").trim() || !String(row.description || "").trim()) throw new Error(`第 ${number} 条缺少名称或描述。`);
+        if (row.isHidden != null && typeof row.isHidden !== "boolean") throw new Error(`第 ${number} 条卡片隐藏状态必须为布尔值。`);
+        if (!row.isHidden && row.hiddenCollectionId != null) throw new Error(`第 ${number} 条公开卡片不能指定隐藏板块。`);
+        if (siteScope(row) !== "new-world" && row.hiddenCategoryId != null) throw new Error(`第 ${number} 条资源分类与板块不匹配。`);
         if (!row.isHidden && !categoryIds.has(row.category)) throw new Error(`第 ${number} 条所属分类不存在。`);
-        if (row.isHidden && !hiddenCollectionById(row.hiddenCollectionId || "new-world")) throw new Error(`第 ${number} 条隐藏收藏不存在。`);
+        if (row.isHidden && !hiddenCollectionById(siteScope(row))) throw new Error(`第 ${number} 条隐藏收藏不存在。`);
         if (row.isHidden) {
-          const scope = row.hiddenCollectionId || "new-world";
-          const key = scope === "private-collection" ? row.privateType : row.hiddenCategoryId ?? "resource";
+          const scope = siteScope(row);
+          const key = siteCategory(row);
           if (!categoriesFor(scope).some(c => c.id !== "all" && c.id === key)) throw new Error(`第 ${number} 条所属分类不存在。`);
         }
         if (row.hiddenCollectionId !== "private-collection" && row.privateType != null) throw new Error(`第 ${number} 条只有私人收藏可设置私人类型。`);
         if (row.hiddenCollectionId !== "private-collection" && row.appStoreRegion != null) throw new Error(`第 ${number} 条只有私人收藏应用可设置 App Store 地区。`);
         if (row.appStoreRegion != null && (row.privateType !== "app" || !new Set(["cn", "us"]).has(row.appStoreRegion))) throw new Error(`第 ${number} 条 App Store 地区不正确。`);
         for (const [url, text] of [[row.url, row.copyText], [row.secondaryUrl, row.secondaryCopyText]]) {
-          if (text != null && (url || typeof text !== "string" || !text.trim() || text.length > 10000)) {
-            throw new Error(`第 ${number} 条复制内容须为 1–10000 个字符，且不能同时填写链接。`);
+          if (text != null && (url || typeof text !== "string" || !text.trim() || text.length > copyTextLimit)) {
+            throw new Error(`第 ${number} 条复制内容须为 1–${copyTextLimit} 个字符，且不能同时填写链接。`);
           }
         }
         if (!row.url && !row.copyText) throw new Error(`第 ${number} 条缺少第一个按钮的链接或复制内容。`);
@@ -1764,7 +1786,7 @@
       copy.append(createElement("strong", "", site.name), createElement("span", "", site.id));
       card.appendChild(copy);
       const privateDetails = site.isHidden ? [siteCategoryName(site), site.privateType === "app" ? appStoreRegionNames[site.appStoreRegion] || "地区未设置" : null].filter(Boolean) : [];
-      const categoryText = site.isHidden ? [hiddenCollectionById(site.hiddenCollectionId || "new-world")?.name || "隐藏收藏", ...privateDetails].join(" · ") : categoryById(site.category)?.name || site.category;
+      const categoryText = site.isHidden ? [hiddenCollectionById(siteScope(site))?.name || "隐藏收藏", ...privateDetails].join(" · ") : categoryById(site.category)?.name || site.category;
       const category = createElement("td", "", categoryText);
       category.dataset.label = "位置";
       const buttons = createElement("td", "", site.urlLabel ? "双按钮" : "单按钮");
@@ -1928,6 +1950,10 @@
 
   async function saveCategory(event) {
     event.preventDefault();
+    const { categoryLimit } = contentLimits();
+    if (!state.editingCategoryId && categoriesFor(categoryScopeId()).length - 1 >= categoryLimit) {
+      return showToast(`每个板块最多包含 ${categoryLimit} 个普通分类。`, true);
+    }
     const fields = categoryForm.elements;
     const payload = {
       id: state.editingCategoryId || fields.id.value,
@@ -2076,8 +2102,8 @@
     event.target.value = "";
     if (!file) return;
     const epoch = sessionEpoch;
-    const maxBytes = state.data.systemStatus?.backupByteLimit || 10 * 1024 * 1024;
-    if (file.size > maxBytes) { showToast("备份文件不能超过 " + maxBytes / 1048576 + " MiB。", true); return; }
+    const maxBytes = contentLimits().backupByteLimit;
+    if (file.size > maxBytes) { showToast("备份文件不能超过 " + maxBytes / MIB + " MiB。", true); return; }
     let backup;
     try { backup = JSON.parse(await file.text()); } catch (_) { showToast("选择的文件不是有效 JSON。", true); return; }
     if (epoch !== sessionEpoch) return;

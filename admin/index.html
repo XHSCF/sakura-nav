@@ -364,7 +364,7 @@
       <header class="dialog-header"><div><span class="eyebrow">批量添加</span><h2>一次添加多张卡片</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll">
         <section class="form-section" aria-labelledby="batch-input-heading">
-          <div class="form-section-heading"><h3 id="batch-input-heading">粘贴 JSON 数组</h3><p>每次最多 50 张。系统会先在本地解析预览，再由服务器重新检查分类、重复项和字段组合。</p></div>
+          <div class="form-section-heading"><h3 id="batch-input-heading">粘贴 JSON 数组</h3><p>每次最多 <span data-batch-limit>50</span> 张。系统会先在本地解析预览，再由服务器重新检查分类、重复项和字段组合。</p></div>
           <label><span>卡片数据</span><textarea name="json" class="batch-json-input" rows="12" spellcheck="false" placeholder='[{"id":"example","name":"示例网站","description":"简短描述。","category":"tools","url":"https://example.com/","keywords":["示例"],"addedAt":"2026-08-25","status":"published","maintenanceStatus":"normal"}]' required></textarea></label>
           <div class="batch-toolbar"><button class="secondary-button" type="button" data-batch-parse><i class="fas fa-search"></i><span>解析并预览</span></button><span data-batch-summary>尚未解析</span></div>
         </section>
