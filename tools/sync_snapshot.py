@@ -44,6 +44,11 @@ def snapshot(payload):
     if payload.get("ok") is not True:
         raise ValueError("公开接口返回失败")
     data = payload["data"]
+    entry = data["allCategory"]
+    serialize([entry], CATEGORY, set(CATEGORY))
+    if entry["id"] != "all" or not re.fullmatch(r"fa-[a-z0-9-]+", entry["icon"]):
+        raise ValueError("全部站点配置异常")
+    all_category = json.dumps(entry, ensure_ascii=False).replace("<", "\\u003c")
     categories, ids = serialize(data["categories"], CATEGORY, set(CATEGORY))
     sites, _ = serialize(data["sites"], SITE, {"id", "name", "description", "category", "keywords"})
     for site in data["sites"]:
@@ -63,7 +68,7 @@ def snapshot(payload):
         for key in ("url", "secondaryUrl"):
             if key in site and not re.fullmatch(r"https?://[^\s]+", site[key]):
                 raise ValueError("链接格式异常")
-    return ("window.SAKURA_DATA = Object.freeze({\n  categories: [\n" + categories
+    return ("window.SAKURA_DATA = Object.freeze({\n  allCategory: " + all_category + ",\n  categories: [\n" + categories
             + "\n  ],\n  sites: [\n" + sites + "\n  ]\n});\n")
 
 

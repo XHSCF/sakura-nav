@@ -1,5 +1,30 @@
 # SAKURA 管理后台部署说明
 
+## 从 0014 升级到 0015
+
+已完成 0014 的站点可在部署前打开 Cloudflare D1 的 sakura-nav-db 控制台。先执行 /bookmark 并保存返回值。再一次粘贴执行下面整段 SQL。已通过自动迁移升级的站点跳过此步骤。
+
+```sql
+CREATE TABLE IF NOT EXISTS content_version_chunks (
+  revision INTEGER NOT NULL REFERENCES content_versions(revision) ON DELETE CASCADE,
+  part INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  PRIMARY KEY (revision, part)
+);
+INSERT OR IGNORE INTO d1_migrations(name)
+SELECT '0015_content_version_chunks.sql'
+WHERE EXISTS (SELECT 1 FROM d1_migrations WHERE name='0014_collection_categories.sql');
+```
+
+单独执行以下查询，返回 1 后再推送代码。
+
+```sql
+SELECT COUNT(*) AS ready FROM d1_migrations WHERE name='0015_content_version_chunks.sql'
+AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='content_version_chunks');
+```
+
+后台保留最近 20 个历史版本，大版本分块存储。卡片内容按 UTF-8 计量，达到 8 MiB 时请先精简长文本。备份文件最大 10 MiB。恢复旧版重名收藏时按固定 ID 区分，保留原名，之后可单独改名。
+
 管理后台使用 Cloudflare Worker、D1 数据库和 Workers Secrets，不需要购买传统服务器。生产环境中的真实账号、密码和会话密钥不得写入仓库。
 
 ## 从 0013 升级分类管理

@@ -17,7 +17,10 @@ class TestD1Statement {
     this.values = values;
   }
 
-  bind(...values) { return new TestD1Statement(this.database, this.sql, values); }
+  bind(...values) {
+    assert.ok(values.length <= 100, "D1 binding limit");
+    return new TestD1Statement(this.database, this.sql, values);
+  }
   async all() { return { success: true, results: this.database.prepare(this.sql).all(...this.values) }; }
   async first(column) {
     const row = this.database.prepare(this.sql).get(...this.values) || null;
@@ -303,7 +306,7 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   assert.ok(initialData.categories.length > 0);
   assert.ok(initialData.sites.length > 0);
   assert.equal(initialData.revision, 8);
-  assert.equal(initialData.systemStatus.schemaVersion, 14);
+  assert.equal(initialData.systemStatus.schemaVersion, 15);
   assert.equal(initialData.systemStatus.contentRevision, 8);
   assert.deepEqual(new Set(initialData.hiddenCollections.map((collection) => collection.id)), new Set(["new-world", "private-collection"]));
   assert.ok(initialData.hiddenCollections.every(item => item.enabled && item.hasPassphrase && item.usesDefaultPassphrase));
@@ -976,6 +979,7 @@ test("scoped categories preserve membership, isolate unlocks and reject nonempty
   const card = { id: "test-ios", isHidden: true, hiddenCollectionId: "private-collection", privateType: "app",
     name: "地区测试", description: "测试", url: "https://example.test/test-ios", appStoreRegion: "us", status: "draft" };
   await write("sites/batch", "POST", { sites: [card, { ...card, id: "test-extra", name: "草稿", url: "https://example.test/draft", privateType: "extra", appStoreRegion: null }] }, 201);
+  await write("reorder", "POST", { entity: "sites", ids: [card.id, "test-extra"] }, 400);
   await write(personal + "/extra", "DELETE", undefined, 409);
   await write("sites/move", "POST", { scope: "private-collection", ids: [card.id], target: "extra" });
   await write("scoped-categories/public/all", "PUT", { name: "所有站点", icon: "fa-star" });
@@ -1043,4 +1047,66 @@ test("initial collection credentials protect publications, imports and restores 
   await write("import/validate", backup, 200);
   await write("import", backup, 200);
   await write("sites", world, 409);
+});
+
+test("large backups, bounded version chunks, legacy names and 500-card reorder", async () => {
+  const { default: worker } = await workerPromise;
+  const DB = new TestD1Database();
+  const env = { DB, ADMIN_USERNAME: "demo", ADMIN_PASSWORD: "local-fixture", ADMIN_SESSION_SECRET: "session-secret-for-local-tests-only-000" };
+  const login = await worker.fetch(request("/api/admin/login", {
+    method: "POST", body: { username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD }
+  }), env);
+  const cookie = login.headers.get("Set-Cookie").split(";")[0];
+  const { csrf } = await login.json();
+  const read = async path => (await worker.fetch(request("/api/admin/" + path, { cookie }), env)).json();
+  const data = async () => (await read("data")).data;
+  const initial = await data();
+  let revision = initial.revision;
+  const write = async (path, method, body, expected = 200) => {
+    const res = await worker.fetch(request("/api/admin/" + path, { cookie, csrf, method, body, revision }), env);
+    const result = await res.json();
+    assert.equal(res.status, expected, path + " " + (result.error || ""));
+    if (res.ok && path !== "import/validate") assert.equal(result.revision, ++revision);
+  };
+  const backup = await read("export");
+  const [a, b] = backup.hiddenCollections;
+  await write("hidden-collections/" + b.id, "PUT", { ...b, name: a.name }, 400);
+  b.name = a.name;
+  const card = {
+    category: backup.categories[0].id, description: "容量测试", keywords: ["测试"],
+    addedAt: "2026-01-01", copyText: "🌸".repeat(4900), status: "draft"
+  };
+  backup.sites = Array.from({ length: 500 }, (_, i) => ({
+    ...card, id: "capacity-" + i, name: "卡片" + i, sortOrder: i
+  }));
+  await write("import/validate", "POST", backup, 413);
+  for (const item of backup.sites.slice(110)) item.copyText = "短文本";
+  DB.database.exec("ALTER TABLE content_version_chunks RENAME TO pending_chunks");
+  assert.equal((await data()).systemStatus.schemaVersion, 14);
+  await write("import/validate", "POST", backup, 503);
+  DB.database.exec("ALTER TABLE pending_chunks RENAME TO content_version_chunks");
+  await write("import/validate", "POST", backup);
+  await write("import", "POST", backup);
+  const exported = await read("export");
+  await write("import/validate", "POST", exported);
+  const ids = exported.sites.map(site => site.id).reverse();
+  await write("reorder", "POST", { entity: "sites", ids: ids.slice(1) }, 400);
+  await write("reorder", "POST", { entity: "sites", ids });
+  assert.deepEqual((await data()).sites.map(site => site.id), ids);
+  const version = (await read("versions")).data.versions[0];
+  assert.equal(version.siteCount, 500);
+  const parts = DB.database.prepare("SELECT length(CAST(payload AS BLOB)) AS size FROM content_version_chunks WHERE revision=?").all(version.revision);
+  assert.ok(parts.length > 1 && parts.every(part => part.size < 1500000));
+  const restore = "versions/" + version.id + "/restore";
+  await write(restore, "POST", {});
+  const restored = await read("export");
+  assert.deepEqual(restored.sites, exported.sites);
+  assert.equal(restored.hiddenCollections[0].name, restored.hiddenCollections[1].name);
+  DB.database.prepare("UPDATE content_version_chunks SET payload=replace(payload, 'capacity-0', 'capacity-x') WHERE revision=? AND part=0").run(version.revision);
+  await write(restore, "POST", {}, 409);
+  DB.database.prepare("DELETE FROM content_version_chunks WHERE revision=? AND part=0").run(version.revision);
+  await write(restore, "POST", {}, 409);
+  assert.equal((await data()).revision, revision);
+  DB.database.prepare("DELETE FROM content_versions WHERE revision=?").run(version.revision);
+  assert.equal(DB.database.prepare("SELECT count(*) AS n FROM content_version_chunks WHERE revision=?").get(version.revision).n, 0);
 });

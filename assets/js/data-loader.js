@@ -7,6 +7,7 @@
   function safeBundledData(source) {
     if (!source) return null;
     return Object.freeze({
+      allCategory: source.allCategory,
       categories: Array.isArray(source.categories) ? source.categories : [],
       sites: Array.isArray(source.sites) ? source.sites : [],
       announcement: null,

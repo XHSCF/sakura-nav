@@ -12,5 +12,6 @@
   "0011_private_collection_metadata.sql": "6a60d2dc3d755dbf96171078c630ad2ee911d5ac9fd0d970b07e062026f79dc5",
   "0012_private_collection_display.sql": "ced7892c964bf7c67354d0547afe2f0a177fd77a91ef93938d9251ecbd57c307",
   "0013_initial_collection_access.sql": "bdd0a809d000b593df8ad057d3adb167345cabf4840772b0de752618cf48b3b7",
-  "0014_collection_categories.sql": "a3388afc425f1ead8d2a74c2bab878ae22202ebce02c22dd05033283db5894eb"
+  "0014_collection_categories.sql": "a3388afc425f1ead8d2a74c2bab878ae22202ebce02c22dd05033283db5894eb",
+  "0015_content_version_chunks.sql": "6444f1250c452e2087dd6e7c97a44ac1fc2114c6dba30970e4c367541368014d"
 }

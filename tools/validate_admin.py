@@ -29,7 +29,7 @@ def main() -> int:
     if not errors:
         required_tables = {
             "categories", "sites", "settings", "audit_logs", "login_attempts", "visitor_events",
-            "content_revision_guard", "content_versions", "site_click_daily", "site_click_minute", "site_click_guard",
+            "content_revision_guard", "content_versions", "content_version_chunks", "site_click_daily", "site_click_minute", "site_click_guard",
             "hidden_collections",
         }
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}

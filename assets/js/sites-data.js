@@ -1,4 +1,5 @@
 window.SAKURA_DATA = Object.freeze({
+  allCategory: {"id": "all", "name": "全部站点", "icon": "fa-layer-group"},
   categories: [
     { id: "movies", name: "在线影视", icon: "fa-film" },
     { id: "anime", name: "动漫番剧", icon: "fa-play-circle" },
@@ -16,7 +17,6 @@ window.SAKURA_DATA = Object.freeze({
     { id: "czzy", name: "厂长影视", url: "https://www.czzy.site/", description: "高清影视内容。", category: "movies", keywords: ["厂长", "czzy", "cz4k", "1080p"] },
     { id: "zxzj", name: "在线之家", url: "https://www.zxzjhd.com/", description: "老牌影视网站。", category: "movies", keywords: ["在线之家", "zxzj", "影视"] },
     { id: "cilixiong", name: "磁力熊", url: "https://www.cilixiong.cc/", description: "高清影视资源。", category: "movies", keywords: ["磁力熊", "cilixiong", "1080p", "影视"] },
-    { id: "nivod", name: "泥视频", url: "https://www.nivod.vip/", description: "海外华人在线影院。", category: "movies", keywords: ["在线", "影视", "观看"], addedAt: "2026-08-23" },
     { id: "tv", name: "发现TV", url: "https://faxiantv.cc/", description: "免费在线影视搜索与观看。", category: "movies", keywords: ["在线", "影视", "观看"], addedAt: "2026-08-23" },
     { id: "anime1", name: "Anime1", url: "https://anime1.me/", description: "页面简洁、更新较快的动画网站。", category: "anime", keywords: ["anime1", "动漫", "动画", "番剧"] },
     { id: "sorani", name: "青空次元", url: "https://www.sorani.net/", urlLabel: "在线观看", secondaryUrl: "https://www.sorani.org/", secondaryUrlLabel: "APP观看", description: "动漫番剧内容网站。", category: "anime", keywords: ["青空次元", "sorani", "动漫", "番剧"], addedAt: "2026-08-23" },
@@ -41,6 +41,7 @@ window.SAKURA_DATA = Object.freeze({
     { id: "hdhive", name: "HDHive", url: "https://hdhive.com/", description: "影视资料搜索与收藏。", category: "downloads", keywords: ["HDHive", "hdhive", "影巢影视资料库", "影视资料", "影视搜索"], addedAt: "2026-08-12" },
     { id: "z-library", name: "Z-Library", url: "https://zh.z-library.sk/", description: "通往知识和文化的门户，每个人都可以使用。", category: "downloads", keywords: ["书籍", "小说"], addedAt: "2026-08-20" },
     { id: "flac-downloader", name: "Flac Downloader", url: "https://flacdownloader.com/", description: "FLAC 无损音乐下载。", category: "downloads", keywords: ["音乐", "歌曲", "下载"], addedAt: "2026-08-23" },
+    { id: "media-archive", name: "影视资源汇总", url: "https://526900.pages.dev/p/FOEgRZAO", description: "115网盘的影视资源合集，涵盖蓝光原盘、4K UHD、REMUX、动漫及演唱会等资源。", category: "downloads", keywords: ["影视资源汇总"], addedAt: "2026-12-24" },
     { id: "appstore-price", name: "App Store 价格查询", url: "https://app.vbr.me/", description: "查询 App Store 全球应用定价。", category: "ios", keywords: ["app store", "价格查询", "应用定价", "ios"], addedAt: "2026-07-12" },
     { id: "ios-update-blocker", name: "iOS 屏蔽系统更新", url: "https://f.itsnebula.net/noota-26.mobileconfig", description: "用于屏蔽 iOS 系统更新的描述文件。", category: "ios", keywords: ["ios", "屏蔽更新", "描述文件", "mobileconfig"], addedAt: "2026-07-12" },
     { id: "applewalls", name: "iPhone 壁纸", url: "https://applewalls.com/", description: "iPhone 原图壁纸。", category: "ios", keywords: ["iphone", "applewalls", "壁纸", "wallpaper"], addedAt: "2026-07-12" },
@@ -77,6 +78,7 @@ window.SAKURA_DATA = Object.freeze({
     { id: "remove-bg", name: "remove.bg", url: "https://www.remove.bg/", description: "自动移除图片背景并生成透明背景。", category: "tools", keywords: ["remove.bg", "removebg", "抠图", "移除背景", "透明背景", "图片工具"], addedAt: "2026-07-17" },
     { id: "ustc-speedtest", name: "测网速", url: "https://test.ustc.edu.cn/", description: "测试网络延迟、抖动及上传下载速度。", category: "tools", keywords: ["测网速", "测速", "USTC", "test.ustc.edu.cn", "网络测速", "网络延迟", "下载速度", "上传速度"], addedAt: "2026-07-19" },
     { id: "telegramqun", name: "电报群导航", url: "https://telegramqun.com/", description: "查找 Telegram 频道、群组和机器人。", category: "tools", keywords: ["电报群导航"], addedAt: "2026-12-20" },
-    { id: "kaboom-trainer", name: "瞬爆修改器", url: "http://kaboomtrainer.com/", description: "GTA V 单机模式修改工具。", category: "games", keywords: ["瞬爆", "kaboom", "gta5", "修改器"], addedAt: "2026-07-12" }
+    { id: "kaboom-trainer", name: "瞬爆修改器", url: "http://kaboomtrainer.com/", description: "GTA V 单机模式修改工具。", category: "games", keywords: ["瞬爆", "kaboom", "gta5", "修改器"], addedAt: "2026-07-12" },
+    { id: "nexus-mods", name: "Nexus Mods", url: "https://www.nexusmods.com/", description: "全球知名的游戏模组社区，提供各类游戏的 Mod 下载、分享、管理及玩家交流。", category: "games", keywords: ["Nexus Mods"], addedAt: "2026-12-24" }
   ]
 });

@@ -14,7 +14,9 @@ const ANALYTICS_RETENTION_DAYS = 90;
 const CLICK_ANALYTICS_RETENTION_DAYS = 90;
 const AUDIT_RETENTION_DAYS = 180;
 const CONTENT_REVISION_HEADER = "X-Sakura-Revision";
-const DATABASE_SCHEMA_VERSION = 14;
+const DATABASE_SCHEMA_VERSION = 15;
+const CARD_BYTE_LIMIT = 8 * 1024 * 1024;
+const BACKUP_BYTE_LIMIT = 10 * 1024 * 1024;
 const MAX_SITE_COUNT = 500;
 const MAX_CATEGORY_COUNT = 50;
 const MAX_BATCH_SITE_COUNT = 50;
@@ -785,20 +787,82 @@ async function contentSnapshot(env) {
   };
 }
 
-async function runContentMutation(request, env, statements, summary = "内容更新") {
+// Group and ordering fields are bounded separately so moves never change the budget.
+function cardBytes(sites) {
+  return sites.reduce((total, site) => {
+    const { createdAt, updatedAt, sortOrder, category, hiddenCategoryId, privateType, ...content } = site;
+    return total + encoder.encode(JSON.stringify(content, (_, v) => v === null || v === "" ? undefined : v)).length;
+  }, 0);
+}
+
+function chunksAvailable(env) {
+  return env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='content_version_chunks'").first();
+}
+
+async function checkCapacity(env, sites) {
+  const bytes = cardBytes(sites);
+  if (bytes > CARD_BYTE_LIMIT) throw new ApiError("卡片内容超过 8 MiB，请精简复制文本后再试。", 413, "CARD_CAPACITY");
+  // Leave space for category metadata until the chunk table is installed.
+  if (bytes > 1024 * 1024 && !await chunksAvailable(env)) {
+    throw new ApiError("请先应用数据库迁移 0015。", 503, "DATABASE_MIGRATION_REQUIRED");
+  }
+}
+
+async function versionStatements(env, revision, summary, data) {
+  const raw = JSON.stringify(data);
+  const bytes = encoder.encode(raw).length;
+  const parts = [];
+  if (bytes > 1500000) {
+    // At most 3 UTF-8 bytes per UTF-16 unit. Never split a surrogate pair.
+    for (let start = 0; start < raw.length;) {
+      let end = Math.min(start + 450000, raw.length);
+      const last = raw.charCodeAt(end - 1);
+      if (last >= 0xd800 && last <= 0xdbff) end--;
+      parts.push(raw.slice(start, end));
+      start = end;
+    }
+  }
+  const header = parts.length ? JSON.stringify({
+    chunkCount: parts.length, bytes, checksum: await sha256Hex(raw), siteCount: data.sites.length, categoryCount: data.categories.length
+  }) : raw;
+  return [
+    env.DB.prepare("INSERT INTO content_versions(revision, summary, snapshot_json) VALUES (?, ?, ?)")
+      .bind(revision, requireString(summary, "版本说明", 120), header),
+    ...parts.map((part, index) => env.DB.prepare("INSERT INTO content_version_chunks(revision, part, payload) VALUES (?, ?, ?)").bind(revision, index, part))
+  ];
+}
+
+async function readVersion(env, row) {
+  const damaged = () => new ApiError("历史版本内容已损坏，无法恢复。", 409, "INVALID_CONTENT_VERSION");
+  let header;
+  try { header = JSON.parse(row.snapshot_json); } catch { throw damaged(); }
+  if (header?.chunkCount === undefined) return header;
+  const { results } = await env.DB.prepare("SELECT part, payload FROM content_version_chunks WHERE revision=? ORDER BY part").bind(row.revision).all();
+  if (results.length !== header.chunkCount || results.some((item, i) => item.part !== i)) throw damaged();
+  const raw = results.map(item => item.payload).join("");
+  if (encoder.encode(raw).length !== header.bytes || await sha256Hex(raw) !== header.checksum) throw damaged();
+  try { return JSON.parse(raw); } catch { throw damaged(); }
+}
+
+async function runContentMutation(request, env, statements, summary = "内容更新", changes = []) {
   const expected = expectedContentRevision(request);
   const snapshot = await contentSnapshot(env);
   if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision !== expected) throw contentConflict();
   const guard = env.DB.prepare("INSERT OR REPLACE INTO content_revision_guard(id, valid) VALUES (1, COALESCE((SELECT CASE WHEN CAST(value AS INTEGER)=? THEN 1 ELSE 0 END FROM settings WHERE key='content_revision'), 0))")
     .bind(expected);
-  const version = env.DB.prepare("INSERT INTO content_versions(revision, summary, snapshot_json) VALUES (?, ?, ?)")
-    .bind(expected, requireString(summary, "版本说明", 120), JSON.stringify(snapshot.data));
+  if (changes.length) {
+    const next = new Map(snapshot.data.sites.map(site => [site.id, site]));
+    for (const site of changes) next.set(site.id, site);
+    await checkCapacity(env, [...next.values()]);
+  }
+  const version = await versionStatements(env, expected, summary, snapshot.data);
   const trimVersions = env.DB.prepare(`DELETE FROM content_versions WHERE id NOT IN (SELECT id FROM content_versions ORDER BY id DESC LIMIT ${CONTENT_VERSION_LIMIT})`);
   const bump = env.DB.prepare("UPDATE settings SET value=CAST(value AS INTEGER)+1, updated_at=CURRENT_TIMESTAMP WHERE key='content_revision'");
   try {
-    await env.DB.batch([guard, version, ...statements, bump, trimVersions]);
+    await env.DB.batch([guard, ...version, ...statements, bump, trimVersions]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    if (/no such table: .*content_version_chunks/i.test(message)) throw new ApiError("请先应用数据库迁移 0015。", 503, "DATABASE_MIGRATION_REQUIRED");
     if (/content_revision_(?:must_match|guard)/i.test(message)) throw contentConflict();
     throw error;
   }
@@ -993,11 +1057,12 @@ async function handleLogin(request, env) {
 }
 
 async function adminData(env) {
-  const [categories, sites, hiddenCollections, settings, auditResult] = await Promise.all([
+  const [categories, sites, hiddenCollections, settings, chunksReady, auditResult] = await Promise.all([
     listCategories(env, true),
     listSites(env, { admin: true }),
     credentialCollections(env),
     readSettings(env),
+    chunksAvailable(env),
     env.DB.prepare("SELECT id, action, entity_type, entity_id, details_json, created_at FROM audit_logs ORDER BY id DESC LIMIT 100").all()
   ]);
   const revision = Number(settings.content_revision);
@@ -1034,7 +1099,10 @@ async function adminData(env) {
     announcement: announcementForAdmin(settings),
     revision,
     systemStatus: {
-      schemaVersion: DATABASE_SCHEMA_VERSION,
+      schemaVersion: chunksReady ? DATABASE_SCHEMA_VERSION : 14,
+      cardBytes: cardBytes(sites),
+      cardByteLimit: CARD_BYTE_LIMIT,
+      backupByteLimit: BACKUP_BYTE_LIMIT,
       contentRevision: revision,
       siteCount: sites.length,
       siteLimit: MAX_SITE_COUNT,
@@ -1074,7 +1142,7 @@ async function handleSiteMutation(request, env, pathname) {
     const revision = await runContentMutation(request, env, [
       siteStatement(env, site),
       auditStatement(env, "create", "site", site.id, { name: site.name })
-    ], `添加卡片：${site.name}`);
+    ], `添加卡片：${site.name}`, [site]);
     return json({ ok: true, site, revision }, 201);
   }
   if (request.method === "PUT" && routeId) {
@@ -1090,7 +1158,7 @@ async function handleSiteMutation(request, env, pathname) {
     const revision = await runContentMutation(request, env, [
       siteStatement(env, site, true, routeId),
       auditStatement(env, "update", "site", routeId, { name: site.name })
-    ], `更新卡片：${site.name}`);
+    ], `更新卡片：${site.name}`, [site]);
     return json({ ok: true, site, revision });
   }
   if (request.method === "DELETE" && routeId) {
@@ -1108,7 +1176,7 @@ async function handleSiteMutation(request, env, pathname) {
 async function handleBatchSiteCreate(request, env) {
   await requireAdmin(env, request, true);
   if (request.method !== "POST") return errorResponse("批量添加只支持 POST 请求。", 405, "METHOD_NOT_ALLOWED");
-  const payload = await readJson(request, 512 * 1024);
+  const payload = await readJson(request, BACKUP_BYTE_LIMIT);
   if (!Array.isArray(payload?.sites) || !payload.sites.length) throw new ApiError("请至少提供一张卡片。", 400, "INVALID_BATCH");
   if (payload.sites.length > MAX_BATCH_SITE_COUNT) throw new ApiError(`每次最多批量添加 ${MAX_BATCH_SITE_COUNT} 张卡片。`, 400, "BATCH_LIMIT_REACHED");
   const [existingCount, categories, hiddenCollections, existingSites] = await Promise.all([
@@ -1147,7 +1215,7 @@ async function handleBatchSiteCreate(request, env) {
   const revision = await runContentMutation(request, env, [
     ...sites.map((site) => siteStatement(env, site)),
     auditStatement(env, "batch-create", "site", "multiple", { count: sites.length, ids: sites.map((site) => site.id) })
-  ], `批量添加 ${sites.length} 张卡片`);
+  ], `批量添加 ${sites.length} 张卡片`, sites);
   return json({ ok: true, created: sites.length, sites, revision }, 201);
 }
 
@@ -1289,6 +1357,9 @@ async function handleHiddenCollectionSettings(request, env, collectionId = "") {
   const existing = rows.find(item => item.id === id);
   if (!existing) throw new ApiError("没有找到这个隐藏收藏。", 404, "NOT_FOUND");
   const collection = validateHiddenCollectionPayload(payload, { fixedId: id, allowEmptyPassphrase: Boolean(existing.passphrase) });
+  if (collection.name !== existing.name && rows.some(item => item.id !== id && item.name.toLocaleLowerCase("zh-CN") === collection.name.toLocaleLowerCase("zh-CN"))) {
+    throw new ApiError("两个隐藏板块不能重名，请换一个名称。");
+  }
   const key = id === "private-collection" ? "privateTypes" : "resourceTypes";
   if (payload[key] != null && JSON.stringify(collectionTypes(collection)) !== JSON.stringify(collectionTypes(existing))) {
     throw new ApiError("请在分类管理中修改分类。");
@@ -1332,17 +1403,29 @@ async function handleAnnouncementSettings(request, env) {
 
 async function handleReorder(request, env) {
   await requireAdmin(env, request, true);
-  const payload = await readJson(request, 32 * 1024);
+  const payload = await readJson(request, 64 * 1024);
   const entity = payload?.entity;
   const ids = Array.isArray(payload?.ids) ? payload.ids.map((id) => validateId(id)) : [];
-  if (!new Set(["sites", "categories"]).has(entity) || !ids.length || ids.length > 500 || new Set(ids).size !== ids.length) {
+  if (!new Set(["sites", "categories"]).has(entity) || !ids.length || ids.length > MAX_SITE_COUNT || new Set(ids).size !== ids.length) {
     throw new ApiError("排序内容不正确。 ");
   }
   const table = entity === "sites" ? "sites" : "categories";
-  const existing = await env.DB.prepare(`SELECT id FROM ${table} WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
-  if ((existing.results || []).length !== ids.length) throw new ApiError("排序内容包含不存在的项目。", 404, "NOT_FOUND");
+  const { results } = await env.DB.prepare(entity === "sites"
+    ? "SELECT id, is_hidden, category_id, hidden_collection_id, hidden_category_id FROM sites"
+    : "SELECT id FROM categories").all();
+  const selected = new Set(ids);
+  const rows = results.filter(row => selected.has(row.id));
+  if (rows.length !== ids.length) throw new ApiError("排序内容包含不存在的项目。", 404, "NOT_FOUND");
+  if (entity === "sites") {
+    const first = rows[0];
+    const group = results.filter(row => row.is_hidden === first.is_hidden && (first.is_hidden
+      ? row.hidden_collection_id === first.hidden_collection_id && row.hidden_category_id === first.hidden_category_id
+      : row.category_id === first.category_id));
+    if (group.length !== ids.length || group.some(row => !selected.has(row.id))) throw new ApiError("请在同一板块的同一分类内完整排序。");
+  }
   const revision = await runContentMutation(request, env, [
-    ...ids.map((id, index) => env.DB.prepare(`UPDATE ${table} SET sort_order=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(index, id)),
+    env.DB.prepare(`UPDATE ${table} SET sort_order=ordered.key, updated_at=CURRENT_TIMESTAMP
+      FROM json_each(?) AS ordered WHERE ${table}.id=ordered.value`).bind(JSON.stringify(ids)),
     auditStatement(env, "reorder", entity === "sites" ? "site" : "category", "multiple", { count: ids.length })
   ], entity === "sites" ? `调整 ${ids.length} 张卡片排序` : `调整 ${ids.length} 个分类排序`);
   return json({ ok: true, revision });
@@ -1388,8 +1471,7 @@ function legacyHiddenCollections(hidden = {}) {
 function validateHiddenCollectionsPayload(source, { snapshot = false } = {}) {
   if (!Array.isArray(source) || source.length < 1 || source.length > 10) throw new ApiError(snapshot ? "历史版本的隐藏收藏不正确。" : "备份中的隐藏收藏不正确。", snapshot ? 409 : 400, snapshot ? "INVALID_CONTENT_VERSION" : "INVALID_BACKUP");
   const collections = source.map((item) => validateHiddenCollectionPayload({ ...item, passphrase: "" }, { allowEmptyPassphrase: true }));
-  if (new Set(collections.map((item) => item.id)).size !== collections.length
-    || new Set(collections.map((item) => item.name.toLocaleLowerCase("zh-CN"))).size !== collections.length) {
+  if (new Set(collections.map((item) => item.id)).size !== collections.length) {
     throw new ApiError(snapshot ? "历史版本包含重复隐藏收藏。" : "备份中存在重复的隐藏收藏。", snapshot ? 409 : 400, snapshot ? "INVALID_CONTENT_VERSION" : "INVALID_BACKUP");
   }
   const supportedIds = new Set(["new-world", "private-collection"]);
@@ -1401,7 +1483,7 @@ function validateHiddenCollectionsPayload(source, { snapshot = false } = {}) {
 
 async function handleImport(request, env, validateOnly = false) {
   await requireAdmin(env, request, true);
-  const payload = await readJson(request, 1024 * 1024);
+  const payload = await readJson(request, BACKUP_BYTE_LIMIT);
   if (![1, 2, 3, 4, 5, 6, 7].includes(payload?.version) || !Array.isArray(payload.categories) || !Array.isArray(payload.sites)) throw new ApiError("备份文件格式不正确。 ");
   if (payload.categories.length > MAX_CATEGORY_COUNT || payload.sites.length > MAX_SITE_COUNT) throw new ApiError("备份中的数据量超过限制。 ");
   const categories = payload.categories.map(validateCategoryPayload);
@@ -1424,6 +1506,7 @@ async function handleImport(request, env, validateOnly = false) {
   if (new Set(importedUrls).size !== importedUrls.length) throw new ApiError("备份中存在重复的卡片链接。 ");
   const announcement = payload.version >= 2 ? validateAnnouncementPayload(payload.announcement || {}) : null;
   checkPublicAll(publicAll(payload.allCategory), categories);
+  await checkCapacity(env, sites);
   await requireCollectionPasswords(env, sites, { restoring: true });
   if (validateOnly) return json({ ok: true });
   const announcementSettings = announcement ? {
@@ -1477,19 +1560,11 @@ async function handleContentVersions(request, env, pathname) {
   const restoreMatch = pathname.match(/^\/api\/admin\/versions\/(\d+)\/restore$/);
   if (request.method === "GET" && pathname === "/api/admin/versions") {
     await requireAdmin(env, request);
-    const result = await env.DB.prepare("SELECT id, revision, summary, snapshot_json, created_at FROM content_versions ORDER BY id DESC LIMIT ?").bind(CONTENT_VERSION_LIMIT).all();
-    const versions = (result.results || []).map((row) => {
-      let snapshot = {};
-      try { snapshot = JSON.parse(row.snapshot_json); } catch (_) { snapshot = {}; }
-      return {
-        id: row.id,
-        revision: row.revision,
-        summary: row.summary,
-        siteCount: Array.isArray(snapshot.sites) ? snapshot.sites.length : 0,
-        categoryCount: Array.isArray(snapshot.categories) ? snapshot.categories.length : 0,
-        createdAt: row.created_at
-      };
-    });
+    const result = await env.DB.prepare(`SELECT id, revision, summary, created_at AS createdAt,
+      CASE WHEN json_valid(snapshot_json) THEN COALESCE(json_extract(snapshot_json,'$.siteCount'),json_array_length(snapshot_json,'$.sites'),0) ELSE 0 END AS siteCount,
+      CASE WHEN json_valid(snapshot_json) THEN COALESCE(json_extract(snapshot_json,'$.categoryCount'),json_array_length(snapshot_json,'$.categories'),0) ELSE 0 END AS categoryCount
+      FROM content_versions ORDER BY id DESC LIMIT ?`).bind(CONTENT_VERSION_LIMIT).all();
+    const versions = result.results || [];
     return json({ ok: true, data: { versions, limit: CONTENT_VERSION_LIMIT } });
   }
   if (request.method === "POST" && restoreMatch) {
@@ -1497,9 +1572,9 @@ async function handleContentVersions(request, env, pathname) {
     const versionId = Number(restoreMatch[1]);
     const row = await env.DB.prepare("SELECT id, revision, summary, snapshot_json FROM content_versions WHERE id=?").bind(versionId).first();
     if (!row) throw new ApiError("没有找到这个历史版本。", 404, "NOT_FOUND");
-    let snapshot;
-    try { snapshot = JSON.parse(row.snapshot_json); } catch (_) { throw new ApiError("历史版本内容已损坏，无法恢复。", 409, "INVALID_CONTENT_VERSION"); }
+    const snapshot = await readVersion(env, row);
     const restored = validateVersionSnapshot(snapshot);
+    await checkCapacity(env, restored.sites);
     await requireCollectionPasswords(env, restored.sites, { restoring: true });
     const announcementSettings = {
       announcement_text: restored.announcement.text,

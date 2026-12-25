@@ -184,6 +184,7 @@ test("application guard waits for navigation data before revealing an initializa
 test("database loader accepts legitimate empty data without exposing hidden collections", async () => {
   const source = fs.readFileSync(path.join(repositoryRoot, "assets/js/data-loader.js"), "utf8");
   const bundled = {
+    allCategory: { id: "all", name: "全部工具", icon: "fa-star" },
     categories: [{ id: "tools", name: "在线工具", icon: "fa-tools" }],
     sites: [{ id: "example", name: "示例", url: "https://example.com/", category: "tools" }],
     hiddenSection: { passphrase: "secret", sites: [{ id: "hidden", url: "https://hidden.example/" }] }
@@ -215,6 +216,7 @@ test("database loader accepts legitimate empty data without exposing hidden coll
 
   const fallback = await loadWith(async () => { throw new Error("database offline"); });
   assert.equal(fallback.source, "snapshot");
+  assert.deepEqual(fallback.allCategory, bundled.allCategory);
   assert.equal(fallback.sites.length, 1);
   assert.equal(Object.hasOwn(fallback, "hiddenSection"), false);
   assert.equal(fallback.announcement, null);

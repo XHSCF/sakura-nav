@@ -1346,6 +1346,11 @@
     document.querySelector("[data-system-database]").textContent = `D1 数据库：已连接 · 数据结构 v${system.schemaVersion || "?"}`;
     document.querySelector("[data-system-revision]").textContent = `内容修订：#${formattedNumber(system.contentRevision)}`;
     document.querySelector("[data-system-capacity]").textContent = `内容容量：${formattedNumber(system.siteCount)} / ${formattedNumber(system.siteLimit)} 张卡片 · ${formattedNumber(system.categoryCount)} / ${formattedNumber(system.categoryLimit)} 个公开分类`;
+    if (system.cardByteLimit) {
+      const warning = system.cardBytes >= system.cardByteLimit * 0.8 ? "（已使用至少 80%，请注意长文本容量）" : "";
+      document.querySelector("[data-system-capacity]").textContent += " · 卡片内容 " + (system.cardBytes / 1048576).toFixed(2) + " / " + system.cardByteLimit / 1048576 + " MiB" + warning + " · 备份导入上限 " + system.backupByteLimit / 1048576 + " MiB";
+      if (system.schemaVersion < 15) document.querySelector("[data-system-database]").textContent += " · 请先完成 0015 迁移以支持大版本";
+    }
     document.querySelector("[data-system-retention]").textContent = `自动清理：访问 ${formattedNumber(system.analyticsRetentionDays)} 天 · 点击 ${formattedNumber(system.clickAnalyticsRetentionDays)} 天 · 修改记录 ${formattedNumber(system.auditRetentionDays)} 天`;
     document.querySelector("[data-system-maintenance]").textContent = `最近维护：${maintenanceText}`;
   }
@@ -1656,7 +1661,8 @@
   }
 
   async function moveSite(site, direction) {
-    const group = state.data.sites.filter((item) => item.isHidden === site.isHidden && (site.isHidden ? item.hiddenCollectionId === site.hiddenCollectionId : item.category === site.category)).sort((left, right) => left.sortOrder - right.sortOrder);
+    const group = state.data.sites.filter(item => siteScope(item) === siteScope(site) && siteCategory(item) === siteCategory(site))
+      .sort((left, right) => left.sortOrder - right.sortOrder);
     const index = group.findIndex((item) => item.id === site.id);
     const target = index + direction;
     if (index < 0 || target < 0 || target >= group.length) return;
@@ -2070,7 +2076,8 @@
     event.target.value = "";
     if (!file) return;
     const epoch = sessionEpoch;
-    if (file.size > 1024 * 1024) { showToast("备份文件不能超过 1 MB。", true); return; }
+    const maxBytes = state.data.systemStatus?.backupByteLimit || 10 * 1024 * 1024;
+    if (file.size > maxBytes) { showToast("备份文件不能超过 " + maxBytes / 1048576 + " MiB。", true); return; }
     let backup;
     try { backup = JSON.parse(await file.text()); } catch (_) { showToast("选择的文件不是有效 JSON。", true); return; }
     if (epoch !== sessionEpoch) return;
