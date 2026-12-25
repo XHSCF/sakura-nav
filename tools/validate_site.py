@@ -404,7 +404,7 @@ def validate() -> tuple[list[str], list[str]]:
                 warnings.append(f"网站 {site_id} 仍使用未验证 HTTPS 的导航地址：{values['url']}")
 
         if re.search(r"\b(?:hiddenSection|hiddenCollections|passphrase)\s*:", data_text):
-            errors.append("sites-data.js 不得包含隐藏收藏元数据、暗号或隐藏卡片")
+            errors.append("sites-data.js 不得包含隐藏收藏元数据、密码或隐藏卡片")
 
         duplicates = sorted({site_id for site_id in ids if ids.count(site_id) > 1})
         if duplicates:

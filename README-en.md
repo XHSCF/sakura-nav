@@ -9,7 +9,7 @@ I use this site to keep my bookmarks in one place. I can save a streaming site, 
 - **Find a site.** Browse by category or search names, descriptions, URLs and keywords. Try “追剧” to find streaming sites.
 - **Revisit a link.** Open the top-right menu and choose “最近访问”. Each browser keeps its own list of the last 12 distinct sites you opened.
 - **Change the appearance.** Pick an accent color from the palette. Light and dark modes can follow the system or be set manually.
-- **Open a hidden collection.** Choose “芝麻开门” from the top-right menu. Both collections start enabled on a fresh deployment. Find the public initial codes in “设置与备份” (Settings and backup) and change both before adding or importing private content. Blank fields keep the current passphrase.
+- **Open a hidden collection.** Choose “隐藏空间” from the top-right menu. Both collections start enabled on a fresh deployment. Find the public initial passwords in “设置与备份” (Settings and backup) and change both before adding or importing private content. Blank fields keep the current password.
 
 ## Homepage preview
 

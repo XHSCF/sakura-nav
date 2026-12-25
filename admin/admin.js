@@ -899,7 +899,7 @@
   }
 
   async function restoreVersion(version) {
-    if (!(await confirmAction("恢复历史版本", `确定恢复“${version.summary}”吗？当前内容会先自动保存为一个新历史版本，入口口令不会被历史版本改变。`))) return;
+    if (!(await confirmAction("恢复历史版本", `确定恢复“${version.summary}”吗？当前内容会先自动保存为一个新历史版本，入口密码不会被历史版本改变。`))) return;
     try {
       await api(`/api/admin/versions/${version.id}/restore`, { method: "POST", body: {} });
       await Promise.all([loadData(), loadVersions()]);
@@ -1192,19 +1192,19 @@
       form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
       const initialCode = form.dataset.collectionId === "private-collection" ? "321" : "123";
       form.elements.passphrase.placeholder = settings.hasPassphrase
-        ? "留空保留原口令"
-        : "无默认口令，请设置独立口令";
+        ? "留空保留原密码"
+        : "无默认密码，请设置独立密码";
       form.elements.passphraseConfirm.placeholder = settings.hasPassphrase
-        ? "修改时请再次输入新口令"
-        : "请再次输入新口令";
+        ? "修改时请再次输入新密码"
+        : "请再次输入新密码";
       const status = form.querySelector("[data-passphrase-status]");
       if (settings.usesDefaultPassphrase) {
-        form.elements.passphrase.placeholder = `留空保留默认口令 ${initialCode}`;
-        status.textContent = `默认口令 ${initialCode} 已公开，请在存入私人内容前修改。`;
+        form.elements.passphrase.placeholder = `留空保留默认密码 ${initialCode}`;
+        status.textContent = `默认密码 ${initialCode} 已公开，请在存入私人内容前修改。`;
       } else {
         status.textContent = settings.hasPassphrase
-          ? "已设置。请使用与另一板块不同的口令。"
-          : "未设置。启用前请填写两次独立口令。";
+          ? "已设置。请使用与另一板块不同的密码。"
+          : "未设置。启用前请填写两次独立密码。";
       }
       form.elements.welcome.value = settings.welcome || "";
       form.elements.enabled.checked = settings.enabled === true;
@@ -1778,9 +1778,9 @@
     const collectionId = form.dataset.collectionId;
     const existing = hiddenCollectionById(collectionId);
     const next = form.elements.passphrase.value;
-    if (next !== form.elements.passphraseConfirm.value) return showToast("两次输入的新口令不一致。", true);
+    if (next !== form.elements.passphraseConfirm.value) return showToast("两次输入的新密码不一致。", true);
     if (!next.trim() && (next || (form.elements.enabled.checked && !existing?.hasPassphrase))) {
-      return showToast("请填写有效口令。", true);
+      return showToast("请填写有效密码。", true);
     }
     setFormBusy(form, true);
     try {
@@ -1864,7 +1864,7 @@
     if (file.size > 1024 * 1024) { showToast("备份文件不能超过 1 MB。", true); return; }
     let backup;
     try { backup = JSON.parse(await file.text()); } catch (_) { showToast("选择的文件不是有效 JSON。", true); return; }
-    if (!(await confirmAction("导入备份", "系统会先下载当前数据备份，再替换全部分类、卡片、隐藏收藏设置和备份内的公告。保留当前口令，忽略旧备份中的口令。确定继续吗？"))) return;
+    if (!(await confirmAction("导入备份", "系统会先下载当前数据备份，再替换全部分类、卡片、隐藏收藏设置和备份内的公告。保留当前密码，忽略旧备份中的密码。确定继续吗？"))) return;
     if (!(await exportBackup("导入前的当前数据已自动备份。"))) {
       showToast("当前数据未能备份，已取消导入。", true);
       return;
@@ -1897,7 +1897,7 @@
       await loadData();
       showApp();
       const restored = restoreSessionDraft();
-      if (restored) showToast(restored.passphraseOmitted ? "未保存内容已恢复；为安全起见，新的入口口令需要重新填写。" : "未保存内容已恢复，请确认后继续保存。");
+      if (restored) showToast(restored.passphraseOmitted ? "未保存内容已恢复；为安全起见，新的入口密码需要重新填写。" : "未保存内容已恢复，请确认后继续保存。");
     } catch (error) {
       showLogin(error.message);
     } finally {
@@ -1997,7 +1997,7 @@
       await loadData();
       showApp();
       const restored = restoreSessionDraft();
-      if (restored) showToast(restored.passphraseOmitted ? "未保存内容已恢复；为安全起见，新的入口口令需要重新填写。" : "未保存内容已恢复，请确认后继续保存。");
+      if (restored) showToast(restored.passphraseOmitted ? "未保存内容已恢复；为安全起见，新的入口密码需要重新填写。" : "未保存内容已恢复，请确认后继续保存。");
     } catch (error) {
       const visibleInitializationErrors = new Set(["ADMIN_NOT_CONFIGURED", "REQUEST_TIMEOUT", "NETWORK_ERROR"]);
       showLogin(visibleInitializationErrors.has(error.code) ? error.message : "");

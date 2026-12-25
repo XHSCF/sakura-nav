@@ -50,7 +50,7 @@ function createDemoServer() {
     if (route === "/api/public/data") {
       return send(200, JSON.stringify({ ok: true, data: {
         categories: [{ id: "demo", name: "本地演示", icon: "fa-link" }],
-        sites: [{ id: "demo-public", category: "demo", name: "公开示例", description: "通过右上角菜单体验芝麻开门。", url: "https://example.net/" }]
+        sites: [{ id: "demo-public", category: "demo", name: "公开示例", description: "通过右上角菜单体验隐藏空间。", url: "https://example.net/" }]
       } }));
     }
     const file = route === "/" || route === "/about/" ? route + "index.html" : route;
@@ -69,6 +69,6 @@ function createDemoServer() {
 module.exports = { createDemoServer };
 if (require.main === module) {
   createDemoServer().listen(8000, "127.0.0.1", () => {
-    console.log("本地演示 http://127.0.0.1:8000/  →  芝麻开门（新世界 123，私人收藏 321）");
+    console.log("本地演示 http://127.0.0.1:8000/  →  隐藏空间（新世界 123，私人收藏 321）");
   });
 }

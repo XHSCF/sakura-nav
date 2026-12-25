@@ -686,7 +686,7 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const wrongUnlock = await module.default.fetch(request("/api/public/hidden", {
-      method: "POST", body: { passphrase: `错误暗号-${attempt}` }, ip: "203.0.113.8"
+      method: "POST", body: { passphrase: `错误密码-${attempt}` }, ip: "203.0.113.8"
     }), env);
     assert.equal(wrongUnlock.status, 403);
   }

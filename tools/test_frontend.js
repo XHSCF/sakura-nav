@@ -318,7 +318,11 @@ test("hidden collections unlock only through the server and clear client state o
   assert.doesNotMatch(application, /queueHiddenUnlock|hiddenUnlockTimer/);
   for (const file of ["index.html", "about/index.html"]) {
     const html = fs.readFileSync(path.join(repositoryRoot, file), "utf8");
-    assert.match(html, /最近访问<\/a>[\s\S]*芝麻开门[\s\S]*关于<\/a>/);
+    if (html.includes("data-entry-dialog")) {
+      assert.match(html, /<h2 id="entry-title">隐藏空间<\/h2>/);
+      assert.match(html, /aria-label="密码" placeholder="请输入密码"/);
+    }
+    assert.match(html, /最近访问<\/a>[\s\S]*隐藏空间[\s\S]*关于<\/a>/);
   }
   assert.match(application, /fetch\("\.\/api\/public\/hidden", \{[\s\S]*body: JSON\.stringify\(\{ passphrase: candidate \}\)/);
   assert.match(application, /function leaveHiddenSectionForNavigation\(\)[\s\S]*?state\.privateType = "all";[\s\S]*?privateTools\.hidden = true;/);

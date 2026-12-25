@@ -1092,7 +1092,7 @@
       const candidate = unlockCandidate(value);
       if (!entryDialog.open || state.hidden || pendingUnlock || rejectedInput) return;
       if (!candidate) {
-        entryStatus.textContent = "请输入 1 至 64 个字符的口令";
+        entryStatus.textContent = "请输入 1 至 64 个字符的密码";
         return;
       }
       entryStatus.textContent = "正在验证…";
@@ -1109,7 +1109,7 @@
         const payload = await response.json();
         if (controller.signal.aborted || !entryDialog.open || entryInput.value !== value) return;
         if (response.status === 403) {
-          entryStatus.textContent = "口令不正确，请重试";
+          entryStatus.textContent = "密码不正确，请重试";
           rejectedInput = true;
           return;
         }
@@ -1148,7 +1148,7 @@
       if (entryDialog.open) return;
       document.querySelector("[data-menu-toggle]")?.focus({ preventScroll: true });
       if (data.source === "snapshot") {
-        announceUtility("当前使用备用列表，芝麻开门暂不可用，请刷新后重试");
+        announceUtility("当前使用备用列表，隐藏空间暂不可用，请刷新后重试");
         return;
       }
       closeDescriptionTooltip();

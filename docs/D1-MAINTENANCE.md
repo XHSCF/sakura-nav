@@ -24,7 +24,7 @@ powershell -ExecutionPolicy Bypass -File tools\maintain_d1.ps1 -Action Backup
 powershell -ExecutionPolicy Bypass -File tools\maintain_d1.ps1 -Action Migrate
 ```
 
-`Migrate` 会依次完成：读取远程 migration 与卡片数量、列出待执行文件、检查初始化风险、为非空数据库自动导出完整 SQL 备份、要求输入 `APPLY`、执行 migration、再次确认没有遗漏。备份只保存在本机 `.d1-backups/`，该目录已被 Git 忽略，里面可能含隐藏卡片与口令，禁止上传、截图或发送给别人。
+`Migrate` 会依次完成：读取远程 migration 与卡片数量、列出待执行文件、检查初始化风险、为非空数据库自动导出完整 SQL 备份、要求输入 `APPLY`、执行 migration、再次确认没有遗漏。备份只保存在本机 `.d1-backups/`，该目录已被 Git 忽略，里面可能含隐藏卡片与密码，禁止上传、截图或发送给别人。
 
 如果数据库已有卡片，但 `0001` 或 `0002` 显示待执行，脚本会拒绝继续。这通常代表历史 migration 登记缺失，应先人工核查 `d1_migrations`；不要运行初始化文件，也不要让脚本自动补记。
 
@@ -32,7 +32,7 @@ powershell -ExecutionPolicy Bypass -File tools\maintain_d1.ps1 -Action Migrate
 
 后台“设置与备份”中的导出适合日常内容恢复。选择导入文件并确认后，浏览器会先自动下载当前数据库的 JSON 备份；如果下载失败，导入会取消。JSON 备份不包含访问统计与修改记录。
 
-导入会替换分类、卡片和收藏设置，保留目标数据库当前的两套口令。新版备份还会恢复公告。导入前请确认当前内容的备份已保存。多标签页同时编辑时，旧页面保存会收到冲突提示，当前表单不会被静默清空。
+导入会替换分类、卡片和收藏设置，保留目标数据库当前的两套密码。新版备份还会恢复公告。导入前请确认当前内容的备份已保存。多标签页同时编辑时，旧页面保存会收到冲突提示，当前表单不会被静默清空。
 
 ## 紧急 SQL 恢复
 

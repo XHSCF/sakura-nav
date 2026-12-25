@@ -242,7 +242,7 @@ def main() -> int:
             "服务端内容版本冲突保护": "CONTENT_REVISION_HEADER" in worker and "CONTENT_CONFLICT" in worker and "content_revision_guard" in worker,
             "卡片与分类数量上限": "MAX_SITE_COUNT" in worker and "MAX_CATEGORY_COUNT" in worker,
             "批量添加原子写入": "handleBatchSiteCreate" in worker and "MAX_BATCH_SITE_COUNT" in worker,
-            "历史版本不保存入口口令": "contentSnapshot" in worker and "hiddenCollections.map(safeHiddenCollection)" in worker,
+            "历史版本不保存入口密码": "contentSnapshot" in worker and "hiddenCollections.map(safeHiddenCollection)" in worker,
             "卡片点击隐私聚合": "/api/public/click" in worker and "site_click_daily" in worker and "visitor_hash" not in worker[worker.find("async function recordSiteClick"):worker.find("function sqliteTimestamp")],
             "卡片点击硬上限": "site_click_limit_must_match" in worker and "PUBLIC_CLICK_LIMIT_PER_MINUTE" in worker,
             "公告有效期过滤": "activeAnnouncement" in worker and "announcement_starts_at" in worker and "announcement_ends_at" in worker,

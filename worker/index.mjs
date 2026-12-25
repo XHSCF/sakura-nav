@@ -623,8 +623,8 @@ function validateHiddenCollectionPayload(payload, { allowEmptyPassphrase = false
   if (!ICON_PATTERN.test(icon)) throw new ApiError("隐藏收藏图标必须使用 fa-* 格式。");
   const enabled = payload?.enabled === true;
   const passphrase = cleanText(payload?.passphrase);
-  if (enabled && !passphrase && !allowEmptyPassphrase) throw new ApiError("启用隐藏收藏前请填写入口暗号。");
-  if (passphrase.length > 64) throw new ApiError("入口暗号不能超过 64 个字符。");
+  if (enabled && !passphrase && !allowEmptyPassphrase) throw new ApiError("启用隐藏收藏前请填写入口密码。");
+  if (passphrase.length > 64) throw new ApiError("入口密码不能超过 64 个字符。");
   const privateTypes = id === "private-collection" ? validatePrivateTypeDisplays(payload?.privateTypes) : [];
   if (id !== "private-collection" && payload?.privateTypes != null) {
     throw new ApiError("只有私人收藏可以设置私人分类栏。");
@@ -1166,11 +1166,11 @@ async function handleHiddenCollectionSettings(request, env, collectionId = "") {
   const collection = validateHiddenCollectionPayload(payload, { fixedId: id, allowEmptyPassphrase: Boolean(existing.passphrase) });
   if (collection.passphrase) {
     if (["123", "321", "开门"].includes(collection.passphrase)) {
-      throw new ApiError("请使用独立口令，不能使用公开的初始口令。");
+      throw new ApiError("请使用独立密码，不能使用公开的初始密码。");
     }
     for (const duplicate of rows) {
       if (duplicate.id !== id && await matchesEntry(collection.passphrase, duplicate.passphrase)) {
-        throw new ApiError(`入口暗号与“${duplicate.name}”重复，请使用不同暗号。`, 409, "DUPLICATE_PASSPHRASE");
+        throw new ApiError(`入口密码与“${duplicate.name}”重复，请使用不同密码。`, 409, "DUPLICATE_PASSPHRASE");
       }
     }
     collection.passphrase = await hashEntry(collection.passphrase);
@@ -1416,13 +1416,13 @@ async function handlePublic(request, env, pathname, ctx) {
     const payload = await readJson(request, 2048);
     const passphrase = cleanText(payload?.passphrase);
     if (!passphrase || passphrase.length > 64) {
-      return errorResponse("入口暗号不正确。", 403, "INVALID_PASSPHRASE");
+      return errorResponse("入口密码不正确。", 403, "INVALID_PASSPHRASE");
     }
     const collections = (await credentialCollections(env)).filter((collection) => collection.enabled && collection.passphrase);
     const comparisons = await Promise.all(collections.map((collection) => matchesEntry(passphrase, collection.passphrase)));
     const collection = collections[comparisons.findIndex(Boolean)];
     if (!collection) {
-      return errorResponse("入口口令不正确。", 403, "INVALID_PASSPHRASE");
+      return errorResponse("入口密码不正确。", 403, "INVALID_PASSPHRASE");
     }
     await env.DB.prepare("DELETE FROM login_attempts WHERE key=?").bind(unlockKey).run();
     const sites = (await listSites(env, { hidden: true, hiddenCollectionId: collection.id })).map(({ isHidden, hiddenCollectionId, sortOrder, status, createdAt, updatedAt, ...site }) => site);
