@@ -605,6 +605,9 @@ test("segmented controls use one sliding indicator without bounce", () => {
   assert.doesNotMatch(stylesheet, /\.category-bar\s*\{[^}]*0 8px 24px/s);
   assert.match(stylesheet, /\.filter-chip-count,\s*\.group-count\s*\{[^}]*height:\s*22px;[^}]*font-variant-numeric:\s*tabular-nums;/s);
   assert.doesNotMatch(stylesheet, /\.filter-chip-count\s*\{[^}]*(?:background|border|padding):/);
+  assert.match(stylesheet, /\.category-bar \.filter-chip,[^{]*\{\s*-webkit-tap-highlight-color: transparent;/);
+  assert.match(stylesheet, /\.category-bar \.filter-chip:active\s*\{\s*color: var\(--primary-strong\);\s*\}/);
+  assert.match(stylesheet, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.category-bar \.filter-chip:active\s*\{\s*background:/);
   assert.match(stylesheet, /\.category-bar \.filter-chip:focus-visible\s*\{[^}]*outline-offset:\s*-2px;/);
   assert.match(stylesheet, /\.search-result strong\s*\{[^}]*color:\s*var\(--primary-strong\);/);
   assert.match(stylesheet, /\.filter-chip-count\s*\{[^}]*margin-left:\s*6px;/s);

@@ -816,6 +816,17 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   display: none;
 }
 
+/* These controls already provide their own press feedback. */
+.category-bar .filter-chip,
+.nav-link,
+.color-theme-option,
+.site-card-action,
+.utility-button,
+.entry-submit,
+.back-to-top {
+  -webkit-tap-highlight-color: transparent;
+}
+
 .filter-chip {
   flex: 0 0 auto;
   border-radius: 999px;
@@ -2593,8 +2604,15 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   box-shadow: none;
 }
 
+/* Keep the sliding indicator as the only selection background on touch. */
 .category-bar .filter-chip:active {
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--primary-strong);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .category-bar .filter-chip:active {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+  }
 }
 
 .category-bar .filter-chip:focus-visible {
