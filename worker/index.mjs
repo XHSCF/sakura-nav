@@ -83,6 +83,24 @@ async function credentialCollections(env) {
   return listHiddenCollections(env, { includePassphrase: true });
 }
 
+async function usesInitialPassphrase(collection) {
+  return matchesEntry(collection.id === "private-collection" ? "321" : "123", collection.passphrase);
+}
+
+// Check the destination credentials, never flags or passwords supplied by a backup.
+async function requireCollectionPasswords(env, sites, { restoring = false } = {}) {
+  const scopes = new Set(sites.filter(site => site.isHidden && (restoring || site.status === "published"))
+    .map(site => site.hiddenCollectionId));
+  if (!scopes.size) return;
+  const collections = await credentialCollections(env);
+  for (const id of scopes) {
+    const collection = collections.find(item => item.id === id);
+    if (!collection?.passphrase || await usesInitialPassphrase(collection)) {
+      throw new ApiError("请先在「设置与备份」为「" + (collection?.name || id) + "」设置独立密码，再发布或恢复该板块的卡片。", 409, "COLLECTION_PASSWORD_REQUIRED");
+    }
+  }
+}
+
 function restoreCollection(env, collection) {
   return env.DB.prepare("INSERT INTO hidden_collections(id, name, icon, eyebrow, passphrase, welcome, enabled, sort_order, private_type_config_json) VALUES (?, ?, ?, ?, '', ?, 0, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, icon=excluded.icon, eyebrow=excluded.eyebrow, welcome=excluded.welcome, enabled=CASE WHEN hidden_collections.passphrase<>'' THEN ? ELSE 0 END, sort_order=excluded.sort_order, private_type_config_json=excluded.private_type_config_json, updated_at=CURRENT_TIMESTAMP")
     .bind(collection.id, collection.name, collection.icon, collection.eyebrow, collection.welcome, collection.sortOrder, JSON.stringify(collectionTypes(collection)), collection.enabled ? 1 : 0);
@@ -945,6 +963,11 @@ async function recordLoginFailure(env, key) {
     .bind(key, now, now, LOGIN_WINDOW_SECONDS, now, LOGIN_WINDOW_SECONDS, now).run();
 }
 
+function sessionInfo(session) {
+  return { ok: true, user: session.username, csrf: session.csrf,
+    remainingMs: Math.max(0, session.expiresAt * 1000 - Date.now()) };
+}
+
 async function handleLogin(request, env) {
   requireSameOrigin(request);
   if (!env.ADMIN_USERNAME || !env.ADMIN_PASSWORD || !env.ADMIN_SESSION_SECRET || env.ADMIN_PASSWORD.length < 12 || env.ADMIN_SESSION_SECRET.length < 32) {
@@ -966,7 +989,7 @@ async function handleLogin(request, env) {
   await env.DB.prepare("DELETE FROM login_attempts WHERE key=?").bind(key).run();
   const token = await createSessionToken(env, env.ADMIN_USERNAME);
   const session = await verifySession(env, new Request(request.url, { headers: { Cookie: `${SESSION_COOKIE}=${token}` } }));
-  return json({ ok: true, user: env.ADMIN_USERNAME, csrf: session.csrf }, 200, { "Set-Cookie": cookieHeader(request, token) });
+  return json(sessionInfo(session), 200, { "Set-Cookie": cookieHeader(request, token) });
 }
 
 async function adminData(env) {
@@ -1006,7 +1029,7 @@ async function adminData(env) {
     hiddenCollections: await Promise.all(hiddenCollections.map(async ({ passphrase, ...item }) => ({
       ...item,
       hasPassphrase: Boolean(passphrase),
-      usesDefaultPassphrase: await matchesEntry(item.id === "private-collection" ? "321" : "123", passphrase)
+      usesDefaultPassphrase: await usesInitialPassphrase({ id: item.id, passphrase })
     }))),
     announcement: announcementForAdmin(settings),
     revision,
@@ -1046,6 +1069,7 @@ async function handleSiteMutation(request, env, pathname) {
     const categoryIds = new Set(categories.map((category) => category.id));
     const hiddenCollectionIds = categoryIndex(hiddenCollections);
     const site = validateSitePayload(payload, categoryIds, hiddenCollectionIds, { allowLegacyPrivateType: false });
+    await requireCollectionPasswords(env, [site]);
     await ensureSiteUnique(env, site);
     const revision = await runContentMutation(request, env, [
       siteStatement(env, site),
@@ -1061,6 +1085,7 @@ async function handleSiteMutation(request, env, pathname) {
     const categoryIds = new Set(categories.map((category) => category.id));
     const hiddenCollectionIds = categoryIndex(hiddenCollections);
     const site = validateSitePayload(payload, categoryIds, hiddenCollectionIds, { allowLegacyPrivateType: false });
+    await requireCollectionPasswords(env, [site]);
     await ensureSiteUnique(env, site, routeId);
     const revision = await runContentMutation(request, env, [
       siteStatement(env, site, true, routeId),
@@ -1118,6 +1143,7 @@ async function handleBatchSiteCreate(request, env) {
     [site.url, site.secondaryUrl].filter(Boolean).forEach((url) => usedUrls.add(url));
     return site;
   });
+  await requireCollectionPasswords(env, sites);
   const revision = await runContentMutation(request, env, [
     ...sites.map((site) => siteStatement(env, site)),
     auditStatement(env, "batch-create", "site", "multiple", { count: sites.length, ids: sites.map((site) => site.id) })
@@ -1398,6 +1424,7 @@ async function handleImport(request, env, validateOnly = false) {
   if (new Set(importedUrls).size !== importedUrls.length) throw new ApiError("备份中存在重复的卡片链接。 ");
   const announcement = payload.version >= 2 ? validateAnnouncementPayload(payload.announcement || {}) : null;
   checkPublicAll(publicAll(payload.allCategory), categories);
+  await requireCollectionPasswords(env, sites, { restoring: true });
   if (validateOnly) return json({ ok: true });
   const announcementSettings = announcement ? {
     announcement_text: announcement.text,
@@ -1473,6 +1500,7 @@ async function handleContentVersions(request, env, pathname) {
     let snapshot;
     try { snapshot = JSON.parse(row.snapshot_json); } catch (_) { throw new ApiError("历史版本内容已损坏，无法恢复。", 409, "INVALID_CONTENT_VERSION"); }
     const restored = validateVersionSnapshot(snapshot);
+    await requireCollectionPasswords(env, restored.sites, { restoring: true });
     const announcementSettings = {
       announcement_text: restored.announcement.text,
       announcement_enabled: restored.announcement.enabled ? "1" : "0",
@@ -1593,7 +1621,7 @@ async function handleAdmin(request, env, pathname) {
   }
   if (request.method === "GET" && pathname === "/api/admin/session") {
     const session = await requireAdmin(env, request);
-    return json({ ok: true, user: session.username, csrf: session.csrf });
+    return json(sessionInfo(session));
   }
   if (request.method === "GET" && pathname === "/api/admin/data") {
     await requireAdmin(env, request);

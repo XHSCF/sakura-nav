@@ -293,6 +293,9 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   const cookie = loginResponse.headers.get("Set-Cookie").split(";", 1)[0];
   assert.match(cookie, /^sakura_admin_session=/);
   assert.match(login.csrf, /^[A-Za-z0-9_-]+$/);
+  assert.ok(login.remainingMs > 0 && login.remainingMs <= 8 * 3600 * 1000);
+  const session = await (await module.default.fetch(request("/api/admin/session", { cookie }), env)).json();
+  assert.ok(session.remainingMs > 0 && session.remainingMs <= login.remainingMs);
 
   const dataResponse = await module.default.fetch(request("/api/admin/data", { cookie }), env);
   assert.equal(dataResponse.status, 200);
@@ -873,6 +876,7 @@ test("copy and link actions round trip through D1 without a schema change", asyn
   const login = await loginResponse.json();
   const cookie = loginResponse.headers.get("Set-Cookie").split(";", 1)[0];
   const initial = (await (await module.default.fetch(request("/api/admin/data", { cookie }), env)).json()).data;
+  await env.DB.prepare("UPDATE hidden_collections SET passphrase=? WHERE id='new-world'").bind("copy-fixture-password").run();
   const base = { category: "tools", description: "测试按钮", addedAt: "2026-08-25" };
   const text = "  第一行\n<配置> & 'x'  ";
   const cases = [
@@ -936,6 +940,9 @@ test("scoped categories preserve membership, isolate unlocks and reject nonempty
   const unlock = async passphrase => (await (await worker.fetch(request("/api/public/hidden", {
     method: "POST", body: { passphrase }
   }), env)).json()).data;
+  for (const item of initial.hiddenCollections) {
+    await write("hidden-collections/" + item.id, "PUT", { ...item, passphrase: "fixture-" + item.id });
+  }
   const world = "scoped-categories/new-world";
   const personal = "scoped-categories/private-collection";
   const extra = { id: "extra", name: "自定义分类", icon: "fa-link" };
@@ -955,17 +962,17 @@ test("scoped categories preserve membership, isolate unlocks and reject nonempty
   const move = { scope: "new-world", ids: worldIds, target: "extra" };
   await write("sites/move", "POST", { ...move, ids: [...worldIds, publicSite.id] }, 400);
   await write("sites/move", "POST", { ...move, target: "all" }, 400);
-  assert.deepEqual((await unlock("123")).resourceTypes.map(c => c.id), ["all", "resource"]);
+  assert.deepEqual((await unlock("fixture-new-world")).resourceTypes.map(c => c.id), ["all", "resource"]);
   await write("sites/move", "POST", move);
   await write(world + "/resource", "DELETE");
   await write(world + "/extra", "PUT", { ...extra, isVisible: false });
-  assert.equal((await unlock("123")).sites.length, 0);
+  assert.equal((await unlock("fixture-new-world")).sites.length, 0);
   await write(world + "/extra", "PUT", { ...extra, name: "新名称", isVisible: true });
-  const unlocked = await unlock("123");
+  const unlocked = await unlock("fixture-new-world");
   assert.equal(unlocked.resourceTypes[1].name, "新名称");
   assert.deepEqual(unlocked.sites.map(s => s.id), worldIds);
   assert.equal(unlocked.privateTypes, undefined);
-  assert.equal((await unlock("321")).resourceTypes, undefined);
+  assert.equal((await unlock("fixture-private-collection")).resourceTypes, undefined);
   const card = { id: "test-ios", isHidden: true, hiddenCollectionId: "private-collection", privateType: "app",
     name: "地区测试", description: "测试", url: "https://example.test/test-ios", appStoreRegion: "us", status: "draft" };
   await write("sites/batch", "POST", { sites: [card, { ...card, id: "test-extra", name: "草稿", url: "https://example.test/draft", privateType: "extra", appStoreRegion: null }] }, 201);
@@ -986,8 +993,54 @@ test("scoped categories preserve membership, isolate unlocks and reject nonempty
     hiddenCollections: initial.hiddenCollections.map(({ resourceTypes, ...c }) => c) };
   delete legacy.allCategory;
   await write("import", "POST", legacy);
-  assert.equal((await unlock("123")).resourceTypes[1].id, "resource");
+  assert.equal((await unlock("fixture-new-world")).resourceTypes[1].id, "resource");
   const version = (await read("versions")).data.versions[0];
   await write("versions/" + version.id + "/restore", "POST", {});
-  assert.equal((await unlock("123")).resourceTypes[1].id, "extra");
+  assert.equal((await unlock("fixture-new-world")).resourceTypes[1].id, "extra");
+});
+
+test("initial collection credentials protect publications, imports and restores independently", async () => {
+  const { default: worker } = await workerPromise;
+  const DB = new TestD1Database();
+  const env = { DB, ADMIN_USERNAME: "demo", ADMIN_PASSWORD: "local-fixture", ADMIN_SESSION_SECRET: "session-secret-for-local-tests-only-000" };
+  const login = await worker.fetch(request("/api/admin/login", {
+    method: "POST", body: { username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD }
+  }), env);
+  const cookie = login.headers.get("Set-Cookie").split(";")[0];
+  const { csrf } = await login.json();
+  const read = async path => (await worker.fetch(request("/api/admin/" + path, { cookie }), env)).json();
+  const initial = (await read("data")).data;
+  let revision = initial.revision;
+  const write = async (path, body, expected, method = "POST") => {
+    const response = await worker.fetch(request("/api/admin/" + path, { cookie, csrf, revision, method, body }), env);
+    const result = await response.json();
+    assert.equal(response.status, expected, path);
+    if (expected === 409) {
+      assert.equal(result.code, "COLLECTION_PASSWORD_REQUIRED");
+      assert.equal((await read("data")).data.revision, revision);
+    } else if (result.revision) assert.equal(result.revision, ++revision);
+  };
+  const card = { id: "protected-test", name: "测试卡片", description: "示例", isHidden: true,
+    hiddenCollectionId: "private-collection", privateType: "app", url: "https://example.test/protected" };
+  const draft = { ...card, status: "draft" };
+  const world = { ...card, hiddenCollectionId: "new-world", hiddenCategoryId: "resource", privateType: null };
+  await write("sites", world, 409);
+  await write("sites", card, 409);
+  await write("sites/batch", { sites: [{ id: "atomic-test", name: "普通示例", description: "示例",
+    category: initial.categories[0].id, url: "https://example.test/atomic" }, card] }, 409);
+  assert.ok(!(await read("data")).data.sites.some(site => site.id === "atomic-test"));
+  await write("sites", draft, 201);
+  await write("sites/" + card.id, card, 409, "PUT");
+  const backup = await read("export");
+  backup.sites = [draft];
+  await write("import/validate", backup, 409);
+  await write("import", backup, 409);
+  const version = (await read("versions")).data.versions[0];
+  await write("versions/" + version.id + "/restore", {}, 409);
+  const personal = initial.hiddenCollections.find(c => c.id === card.hiddenCollectionId);
+  await write("hidden-collections/" + personal.id, { ...personal, passphrase: "test-private-custom" }, 200, "PUT");
+  await write("sites/" + card.id, card, 200, "PUT");
+  await write("import/validate", backup, 200);
+  await write("import", backup, 200);
+  await write("sites", world, 409);
 });

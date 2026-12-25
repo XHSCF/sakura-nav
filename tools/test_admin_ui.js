@@ -138,16 +138,22 @@ test("fifth-round admin UI exposes history restore, maintenance, batch, clicks a
 
 test("expired admin sessions preserve non-sensitive unsaved form drafts in the current tab", () => {
   const application = fs.readFileSync(path.join(root, "admin", "admin.js"), "utf8");
-  assert.match(application, /const sessionDraftKey = "sakura-admin-session-draft-v1"/);
+  assert.match(application, /const sessionDraftKey = "sakura-admin-session-draft-v2"/);
   assert.match(application, /function captureSessionDraft\(/);
   assert.match(application, /function restoreSessionDraft\(/);
   assert.match(application, /window\.sessionStorage\.setItem\(sessionDraftKey/);
   assert.match(application, /window\.sessionStorage\.removeItem\(sessionDraftKey/);
   assert.match(application, /function formDraftValues\(form, includePasswords = false\)[\s\S]*?\(!includePasswords && field\.type === "password"\)/);
   assert.match(application, /draft\.site = \{ editingId: state\.editingSiteId, values: formDraftValues\(siteForm\) \}/);
-  assert.match(application, /response\.status === 401[\s\S]*?captureSessionDraft\(\)[\s\S]*?showLogin\(/);
+  assert.match(application, /response\.status === 401.*expireSession\(\)/);
+  const capture = application.slice(application.indexOf("function captureSessionDraft"), application.indexOf("function readSessionDraft"));
+  assert.doesNotMatch(capture, /batchForm|hiddenSettingsForms|draft\.hiddenCollections/);
+  assert.match(capture, /!sensitiveEditor && siteForm\.elements\.location\.value === "public"/);
+  assert.match(capture, /state\.categoryScope === "public"/);
+  assert.match(application, /sessionStorage\.removeItem\("sakura-admin-session-draft-v1"\)/);
   assert.match(application, /await loadData\(\);\s*showApp\(\);\s*const restored = restoreSessionDraft\(\);/);
-  assert.match(application, /passphraseOmitted[\s\S]*?elements\.passphrase\.value = ""/);
+  assert.match(application, /function clearAdminSession\(\)[\s\S]*?dialog\[open\][\s\S]*?data: emptyData\(\)[\s\S]*?form\.reset\(\)/);
+  assert.match(application, /epoch !== sessionEpoch/);
   assert.match(application, /categoriesFor\(scope\)\.some[\s\S]*所属分类不存在/);
 });
 

@@ -106,7 +106,7 @@
             <span class="result-count" data-site-result-count>0 张卡片</span>
           </div>
           <div class="filter-toolbar">
-            <label class="search-control"><i class="fas fa-search" aria-hidden="true"></i><input type="search" placeholder="搜索名称、ID、网址或关键词" aria-label="搜索卡片" data-site-search></label>
+            <label class="search-control"><i class="fas fa-search" aria-hidden="true"></i><input type="search" placeholder="搜索名称、ID、网址或关键词" aria-label="搜索卡片" autocomplete="off" data-site-search></label>
             <button type="button" class="secondary-button filter-toggle" aria-expanded="false" aria-controls="site-filters"><i class="fas fa-sliders-h" aria-hidden="true"></i><span>筛选</span></button>
             <div id="site-filters">
               <select data-site-category-filter aria-label="按分类筛选"><option value="all">全部分类</option></select>
@@ -289,7 +289,7 @@
   </div>
 
   <dialog class="admin-dialog site-dialog" data-site-dialog>
-    <form class="dialog-card admin-form" data-site-form>
+    <form class="dialog-card admin-form" autocomplete="off" data-site-form>
       <header class="dialog-header"><div><span class="eyebrow">卡片编辑器</span><h2 data-site-dialog-title>添加卡片</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll">
         <section class="form-section" aria-labelledby="site-basic-heading">
@@ -309,7 +309,7 @@
             <label data-added-field><span>收录日期</span><span class="date-control"><input name="addedAt" type="date"></span></label>
             <label data-private-type-field hidden><span>所属分类</span><select name="privateType"></select><small data-type-help></small></label>
             <label data-private-region-field hidden><span>App Store 地区</span><select name="appStoreRegion"><option value="">地区未设置</option><option value="cn">国区</option><option value="us">美区</option></select><small>只在“已购应用”卡片上显示。</small></label>
-            <label><span>发布状态</span><select name="status"><option value="published">立即发布</option><option value="draft">暂时下架（保存为草稿）</option></select><small>草稿仍保存在数据库中，可随时重新发布。</small></label>
+            <label><span>发布状态</span><select name="status"><option value="published">立即发布</option><option value="draft">暂时下架（保存为草稿）</option></select><small>草稿仍保存在数据库中，可随时重新发布。</small><small data-publish-warning hidden>请先在「设置与备份」设置独立密码，或先保存为草稿。</small></label>
             <label><span>维护状态</span><select name="maintenanceStatus"><option value="normal">正常</option><option value="review">待复查（前台提示）</option><option value="unavailable">临时失效（前台禁用按钮）</option></select><small>不会因一次联网失败自动改变。</small></label>
           </div>
         </section>
@@ -360,7 +360,7 @@
   </dialog>
 
   <dialog class="admin-dialog batch-dialog" data-batch-dialog>
-    <form class="dialog-card admin-form" data-batch-form>
+    <form class="dialog-card admin-form" autocomplete="off" data-batch-form>
       <header class="dialog-header"><div><span class="eyebrow">批量添加</span><h2>一次添加多张卡片</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll">
         <section class="form-section" aria-labelledby="batch-input-heading">
@@ -378,7 +378,7 @@
   </dialog>
 
   <dialog class="admin-dialog" data-category-dialog>
-    <form class="dialog-card small-dialog admin-form" data-category-form>
+    <form class="dialog-card small-dialog admin-form" autocomplete="off" data-category-form>
       <header class="dialog-header"><div><span class="eyebrow">分类编辑器</span><h2 data-category-dialog-title>添加分类</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll form-grid">
         <label><span>分类名称</span><input name="name" maxlength="30" required></label>

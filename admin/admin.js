@@ -1,10 +1,17 @@
 (function () {
   "use strict";
 
+  const emptyData = () => ({ categories: [], sites: [], hiddenCollections: [], auditLogs: [], revision: 0 });
+  let sessionEpoch = 0;
+  let sessionDeadline = 0;
+  let expiryTimer;
+  let sessionChannel;
+  try { sessionChannel = new BroadcastChannel("sakura-admin-session"); } catch (_) { /* Older browsers still check session expiry. */ }
+  let sensitiveEditor = false;
   const state = {
     csrf: "",
     user: "",
-    data: { categories: [], sites: [], hiddenCollections: [], auditLogs: [], revision: 0 },
+    data: emptyData(),
     analytics: null,
     analyticsLoading: false,
     versions: [],
@@ -42,7 +49,9 @@
   const adminCore = window.SAKURA_ADMIN_CORE;
   const themeKey = "sakura-theme";
   const colorThemeKey = "sakura-color-theme";
-  const sessionDraftKey = "sakura-admin-session-draft-v1";
+  const sessionDraftKey = "sakura-admin-session-draft-v2";
+  // Older drafts could include private cards or raw batch JSON.
+  try { window.sessionStorage.removeItem("sakura-admin-session-draft-v1"); } catch (_) {}
   const sessionDraftMaximumAge = 24 * 60 * 60 * 1000;
   const adminRequestTimeout = 18000;
   const systemDarkMode = window.matchMedia("(prefers-color-scheme: dark)");
@@ -225,6 +234,7 @@
   }
 
   function showToast(message, isError = false) {
+    if (!state.csrf && isError) return;
     window.clearTimeout(state.toastTimer);
     // Native dialogs live above the page, including fixed-position alerts.
     const host = document.querySelector("dialog[open]") || document.body;
@@ -278,15 +288,6 @@
     return trackedForms.some((form) => isFormDirty(form));
   }
 
-  function formFieldChanged(form, name) {
-    try {
-      const baseline = new Map(JSON.parse(formBaselines.get(form) || "[]"));
-      return baseline.get(name) !== form.elements[name]?.value;
-    } catch (_) {
-      return false;
-    }
-  }
-
   function formDraftValues(form, includePasswords = false) {
     const values = {};
     Array.from(form.elements).forEach((field) => {
@@ -318,21 +319,16 @@
   }
 
   function captureSessionDraft() {
-    const draft = { version: 1, savedAt: Date.now() };
-    if (siteDialog?.open && isFormDirty(siteForm)) {
+    clearSessionDraft();
+    const draft = { version: 2, savedAt: Date.now() };
+    if (siteDialog.open && !sensitiveEditor && siteForm.elements.location.value === "public" && isFormDirty(siteForm)) {
       draft.site = { editingId: state.editingSiteId, values: formDraftValues(siteForm) };
     }
-    if (categoryDialog?.open && isFormDirty(categoryForm)) {
-      draft.category = { scope: state.categoryScope, editingId: state.editingCategoryId, values: formDraftValues(categoryForm) };
+    if (categoryDialog.open && state.categoryScope === "public" && isFormDirty(categoryForm)) {
+      draft.category = { scope: "public", editingId: state.editingCategoryId, values: formDraftValues(categoryForm) };
     }
-    if (batchDialog?.open && isFormDirty(batchForm)) draft.batch = { values: formDraftValues(batchForm) };
-    draft.hiddenCollections = hiddenSettingsForms.filter((form) => isFormDirty(form)).map((form) => ({
-      id: form.dataset.collectionId,
-      values: formDraftValues(form),
-      passphraseOmitted: formFieldChanged(form, "passphrase") || formFieldChanged(form, "passphraseConfirm")
-    }));
     if (isFormDirty(announcementForm)) draft.announcement = { values: formDraftValues(announcementForm) };
-    if (!draft.site && !draft.category && !draft.batch && !draft.hiddenCollections.length && !draft.announcement) return false;
+    if (!draft.site && !draft.category && !draft.announcement) return false;
     try {
       window.sessionStorage.setItem(sessionDraftKey, JSON.stringify(draft));
       return true;
@@ -344,7 +340,7 @@
   function readSessionDraft() {
     try {
       const draft = JSON.parse(window.sessionStorage.getItem(sessionDraftKey) || "null");
-      if (!draft || draft.version !== 1 || !Number.isFinite(draft.savedAt) || Date.now() - draft.savedAt > sessionDraftMaximumAge) {
+      if (!draft || draft.version !== 2 || !Number.isFinite(draft.savedAt) || Date.now() - draft.savedAt > sessionDraftMaximumAge) {
         clearSessionDraft();
         return null;
       }
@@ -359,25 +355,15 @@
     const draft = readSessionDraft();
     if (!draft) return null;
     let restored = false;
-    (draft.hiddenCollections || []).forEach((item) => {
-      const form = hiddenSettingsForms.find((candidate) => candidate.dataset.collectionId === item.id);
-      if (!form || !item.values) return;
-      applyFormDraft(form, item.values);
-      if (item.passphraseOmitted) {
-        form.elements.passphrase.value = "";
-        form.elements.passphraseConfirm.value = "";
-      }
-      updateUnsavedIndicator(form);
-      restored = true;
-    });
     if (draft.announcement?.values) {
       applyFormDraft(announcementForm, draft.announcement.values);
       renderAnnouncementPreview();
       updateUnsavedIndicator(announcementForm);
       restored = true;
     }
-    if (draft.site?.values) {
+    if (draft.site?.values?.location === "public") {
       const existing = draft.site.editingId ? state.data.sites.find((site) => site.id === draft.site.editingId) : null;
+      if (existing?.isHidden) { clearSessionDraft(); return restored; }
       openSiteDialog(existing || null);
       if (draft.site.editingId && !existing) state.editingSiteId = null;
       applyFormDraft(siteForm, draft.site.values);
@@ -385,7 +371,7 @@
       updateCardPreview();
       updateUnsavedIndicator(siteForm);
       restored = true;
-    } else if (draft.category?.values) {
+    } else if (draft.category?.values && draft.category.scope === "public") {
       setCategoryScope(draft.category.scope);
       selectTab("categories");
       const existing = draft.category.editingId ? editableCategory(draft.category.editingId) : null;
@@ -395,15 +381,9 @@
       previewCategoryIcon();
       updateUnsavedIndicator(categoryForm);
       restored = true;
-    } else if (draft.batch?.values) {
-      openBatchDialog();
-      applyFormDraft(batchForm, draft.batch.values);
-      parseBatchInput();
-      updateUnsavedIndicator(batchForm);
-      restored = true;
     }
     clearSessionDraft();
-    return restored ? { passphraseOmitted: Boolean((draft.hiddenCollections || []).some((item) => item.passphraseOmitted)) } : null;
+    return restored;
   }
 
   function syncDialogScrollLock() {
@@ -428,6 +408,7 @@
   }
 
   async function api(path, options = {}) {
+    const epoch = sessionEpoch;
     const method = options.method || "GET";
     const headers = { Accept: "application/json", ...(options.headers || {}) };
     if (method !== "GET" && method !== "HEAD" && state.csrf) headers["X-Sakura-CSRF"] = state.csrf;
@@ -448,13 +429,15 @@
     const timeoutTimer = window.setTimeout(() => controller.abort(), adminRequestTimeout);
     try {
       const response = await fetch(path, { ...options, method, headers, credentials: "same-origin", signal: controller.signal });
+      if (epoch !== sessionEpoch) throw new Error("登录状态已改变。");
+      if (response.status === 401 && state.csrf && path !== "/api/admin/logout") {
+        expireSession();
+        throw Object.assign(new Error("登录已失效。"), { status: 401 });
+      }
       const type = response.headers.get("Content-Type") || "";
       const payload = type.includes("application/json") ? await response.json() : null;
+      if (epoch !== sessionEpoch) throw new Error("登录状态已改变。");
       if (!response.ok) {
-        if (response.status === 401 && path !== "/api/admin/login") {
-          const preserved = captureSessionDraft();
-          showLogin(preserved ? "登录已失效。重新登录后会恢复未保存的内容。" : "");
-        }
         const error = new Error(payload?.error || `请求失败（${response.status}）`);
         error.code = payload?.code;
         error.status = response.status;
@@ -571,19 +554,79 @@
     if (document.hidden) setPasswordVisible(false);
   });
 
+  function startSession(payload) {
+    state.csrf = payload.csrf;
+    state.user = payload.user;
+    sessionDeadline = Number.isFinite(payload.remainingMs) ? Date.now() + payload.remainingMs : 0;
+    checkExpiry();
+  }
+
+  function checkExpiry() {
+    window.clearTimeout(expiryTimer);
+    if (!sessionDeadline || !state.csrf) return;
+    const remaining = sessionDeadline - Date.now();
+    if (remaining <= 0) return expireSession();
+    expiryTimer = window.setTimeout(checkExpiry, remaining);
+  }
+
+  document.addEventListener("visibilitychange", checkExpiry);
+  window.addEventListener("focus", checkExpiry);
+  sessionChannel?.addEventListener("message", event => {
+    if (event.data !== "logout") return;
+    clearSessionDraft();
+    if (!state.csrf) return;
+    showLogin("已在其他标签页退出后台。");
+  });
+
+  function expireSession() {
+    const preserved = captureSessionDraft();
+    showLogin(preserved
+      ? "登录已失效。重新登录后会恢复公开草稿，隐藏内容和批量输入已清除。"
+      : "登录已失效，请重新登录。隐藏内容和批量输入已清除。");
+  }
+
+  function clearAdminSession() {
+    // Ignore late replies from the previous session, including exports.
+    sessionEpoch += 1;
+    sessionDeadline = 0;
+    window.clearTimeout(expiryTimer);
+    document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close(""));
+    syncDialogScrollLock();
+    window.clearTimeout(state.toastTimer);
+    toast.hidden = true;
+    toast.textContent = "";
+    Object.assign(state, {
+      csrf: "", user: "", data: emptyData(), analytics: null, versions: [], batchSites: [],
+      editingSiteId: null, editingCategoryId: null, categoryScope: "public", idTouched: false
+    });
+    sensitiveEditor = false;
+    trackedForms.forEach(form => {
+      form.reset();
+      formBaselines.delete(form);
+      updateUnsavedIndicator(form);
+    });
+    document.querySelector("[data-site-search]").value = "";
+    document.querySelectorAll("#site-filters select").forEach(field => field.value = "all");
+    iconSearch.value = "";
+    iconGrid.replaceChildren();
+    document.querySelector("[data-publish-warning]").hidden = true;
+    document.querySelectorAll([
+      "[data-current-user]", "[data-batch-preview]", "[data-batch-summary]", "[data-confirm-title]",
+      "[data-confirm-message]", "[data-trend-detail]", "[data-analytics-trend]", "[data-analytics-recent]",
+      "[data-analytics-locations]", ".analytics-breakdown", "[data-analytics-error-message]", "[data-icon-count]"
+    ].join(",")).forEach(node => node.replaceChildren());
+    document.querySelector("[data-analytics-content]").hidden = true;
+    document.querySelectorAll(".analytics-metric strong").forEach(node => node.textContent = "0");
+    renderAll();
+    renderVersions();
+    updateCardPreview();
+    previewCategoryIcon();
+    selectTab("sites");
+  }
+
   function showLogin(message = "") {
-    hiddenSettingsForms.forEach(form => {
-      form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
-    });
-    trackedForms.forEach((form) => setFormBaseline(form));
-    [siteDialog, categoryDialog, confirmDialog].forEach((dialog) => {
-      if (dialog?.open) {
-        dialog.returnValue = "";
-        dialog.close();
-      }
-    });
-    state.csrf = "";
-    state.user = "";
+    if (state.csrf || state.user) clearAdminSession();
+    loginForm.elements.password.value = "";
     sessionLoading.hidden = true;
     app.hidden = true;
     loginPage.hidden = false;
@@ -1276,7 +1319,7 @@
       const status = form.querySelector("[data-passphrase-status]");
       if (settings.usesDefaultPassphrase) {
         form.elements.passphrase.placeholder = `留空保留默认密码 ${initialCode}`;
-        status.textContent = `默认密码 ${initialCode} 已公开，请在存入私人内容前修改。`;
+        status.textContent = `默认密码 ${initialCode} 已公开。请先设置独立密码，再发布、导入或恢复本板块卡片。`;
       } else {
         status.textContent = settings.hasPassphrase
           ? "已设置。请使用与另一板块不同的密码。"
@@ -1428,6 +1471,7 @@
     fields.maintenanceStatus.value = site?.maintenanceStatus || "normal";
     const position = document.querySelector("[data-site-visibility-filter]").value;
     fields.location.value = site ? siteScope(site) : position === "all" ? "public" : position;
+    sensitiveEditor = fields.location.value !== "public";
     const currentType = document.querySelector("[data-site-private-type-filter]").value;
     fillTypes(fields.privateType, fields.location.value, site ? siteCategory(site) : currentType);
     fields.appStoreRegion.value = site?.appStoreRegion || site?.archivedRegion || "";
@@ -1478,7 +1522,11 @@
     const fields = siteForm.elements;
     const hidden = fields.location.value !== "public";
     const dual = fields.cardType.value === "dual";
+    if (hidden) sensitiveEditor = true;
     const privateCollection = fields.location.value === "private-collection";
+    const target = hidden && hiddenCollectionById(fields.location.value);
+    const warning = siteForm.querySelector("[data-publish-warning]");
+    warning.hidden = !target || fields.status.value === "draft" || (target.hasPassphrase && !target.usesDefaultPassphrase);
     document.querySelector("[data-category-field]").hidden = hidden;
     document.querySelector("[data-added-field]").hidden = hidden;
     if (fields.privateType.dataset.scope !== fields.location.value) fillTypes(fields.privateType, fields.location.value);
@@ -1992,14 +2040,14 @@
   }
 
   async function exportBackup(successMessage = "备份已导出。 ") {
+    const epoch = sessionEpoch;
     try {
       const response = await fetch("/api/admin/export", { credentials: "same-origin", headers: { Accept: "application/json" } });
-      if (response.status === 401) {
-        const preserved = captureSessionDraft();
-        showLogin(preserved ? "登录已失效。重新登录后会恢复未保存的内容。" : "登录已失效，请重新登录。");
-      }
+      if (epoch !== sessionEpoch) return false;
+      if (response.status === 401) { expireSession(); return false; }
       if (!response.ok) throw new Error("导出备份失败。 ");
       const blob = await response.blob();
+      if (epoch !== sessionEpoch) return false;
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = objectUrl;
@@ -2021,9 +2069,11 @@
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    const epoch = sessionEpoch;
     if (file.size > 1024 * 1024) { showToast("备份文件不能超过 1 MB。", true); return; }
     let backup;
     try { backup = JSON.parse(await file.text()); } catch (_) { showToast("选择的文件不是有效 JSON。", true); return; }
+    if (epoch !== sessionEpoch) return;
     try {
       await api("/api/admin/import/validate", { method: "POST", body: backup });
     } catch (error) { showToast(error.message, true); return; }
@@ -2054,13 +2104,13 @@
         username: loginForm.elements.username.value,
         password: loginForm.elements.password.value
       } });
-      state.csrf = payload.csrf;
-      state.user = payload.user;
+      startSession(payload);
+      if (!state.csrf) return;
       loginForm.elements.password.value = "";
       await loadData();
       showApp();
       const restored = restoreSessionDraft();
-      if (restored) showToast(restored.passphraseOmitted ? "未保存内容已恢复；为安全起见，新的入口密码需要重新填写。" : "未保存内容已恢复，请确认后继续保存。");
+      if (restored) showToast("公开草稿已恢复，请确认后继续保存。");
     } catch (error) {
       showLogin(error.message);
     } finally {
@@ -2073,11 +2123,18 @@
 
   document.querySelector("[data-logout]")?.addEventListener("click", async () => {
     if (hasUnsavedChanges() && !(await confirmAction("放弃未保存修改", "退出后台会丢失尚未保存的修改，确定退出吗？"))) return;
+    const csrf = state.csrf;
+    clearSessionDraft();
+    clearAdminSession();
+    app.hidden = true;
+    sessionLoading.hidden = false;
+    sessionChannel?.postMessage("logout");
     let logoutFailed = false;
-    try { await api("/api/admin/logout", { method: "POST" }); } catch (error) {
+    try {
+      await api("/api/admin/logout", { method: "POST", headers: { "X-Sakura-CSRF": csrf } });
+    } catch (error) {
       logoutFailed = error.status !== 401;
     }
-    clearSessionDraft();
     showLogin(logoutFailed ? "未能确认退出，请检查网络并刷新页面确认登录状态。" : "");
     if (!logoutFailed) showToast("已安全退出后台。");
   });
@@ -2146,6 +2203,16 @@
   }));
   [siteDialog, batchDialog, categoryDialog, confirmDialog].forEach((dialog) => dialog?.addEventListener("close", syncDialogScrollLock));
   window.addEventListener("resize", schedulePreviewFitCheck);
+  window.addEventListener("pagehide", () => {
+    if (state.csrf) {
+      clearAdminSession();
+      app.hidden = true;
+      sessionLoading.hidden = false;
+    }
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) window.location.reload();
+  });
   window.addEventListener("beforeunload", (event) => {
     if (!hasUnsavedChanges()) return;
     event.preventDefault();
@@ -2155,15 +2222,15 @@
   (async () => {
     try {
       const { payload } = await api("/api/admin/session");
-      state.csrf = payload.csrf;
-      state.user = payload.user;
+      startSession(payload);
+      if (!state.csrf) return;
       await loadData();
       showApp();
       const restored = restoreSessionDraft();
-      if (restored) showToast(restored.passphraseOmitted ? "未保存内容已恢复；为安全起见，新的入口密码需要重新填写。" : "未保存内容已恢复，请确认后继续保存。");
+      if (restored) showToast("公开草稿已恢复，请确认后继续保存。");
     } catch (error) {
       const visibleInitializationErrors = new Set(["ADMIN_NOT_CONFIGURED", "REQUEST_TIMEOUT", "NETWORK_ERROR"]);
-      showLogin(visibleInitializationErrors.has(error.code) ? error.message : "");
+      if (loginPage.hidden) showLogin(visibleInitializationErrors.has(error.code) ? error.message : "");
     }
   })();
 })();
