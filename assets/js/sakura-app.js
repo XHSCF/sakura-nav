@@ -1441,6 +1441,8 @@
           scheduleSegmentedIndicators();
         });
         segmentedResizeObserver.observe(categoryBar);
+        // Text scaling can resize the chips without changing the track width.
+        categoryBar.querySelectorAll(".filter-chip").forEach((chip) => segmentedResizeObserver.observe(chip));
       }
       document.fonts?.ready.then(() => {
         scheduleSegmentedIndicators();

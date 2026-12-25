@@ -616,6 +616,7 @@ test("segmented controls use one sliding indicator without bounce", () => {
   assert.match(stylesheet, /\.site-card-action\s*\{[^}]*box-shadow:\s*none;/s);
   assert.match(stylesheet, /\.site-card-action:focus-visible\s*\{[^}]*box-shadow:\s*none;[^}]*outline:\s*3px solid color-mix\(in srgb, var\(--primary\) 24%, transparent\);/s);
   assert.match(application, /function ensureSegmentedIndicator\(container\)[\s\S]*container\.prepend\(indicator\)/);
+  assert.match(application, /categoryBar\.querySelectorAll\("\.filter-chip"\).*segmentedResizeObserver\.observe\(chip\)/);
   assert.match(application, /const edgeInset = Math\.max\([\s\S]*?--segmented-indicator-edge-inset[\s\S]*?indicator\.style\.setProperty\("--segmented-indicator-x", `\$\{active\.offsetLeft \+ edgeInset\}px`\)[\s\S]*?indicator\.style\.setProperty\("--segmented-indicator-width", `\$\{Math\.max\(0, active\.offsetWidth - edgeInset \* 2\)\}px`\)/);
   assert.match(application, /const shouldAnimate = animate && !reducedMotion/);
   assert.doesNotMatch(stylesheet, /is-bouncing|segmented-control-bounce/);
@@ -666,13 +667,16 @@ test("search and categories use a compact Telegram-style hierarchy", () => {
   assert.match(stylesheet, /@media \(max-width: 768px\)\s*\{\s*\.search-input\s*\{\s*--search-blur: 12px;/);
   assert.match(stylesheet, /\.search-input:focus\s*\{[^}]*background: var\(--search-glass-focus\);/);
   assert.match(stylesheet, /\.search-input:focus\s*\{[^}]*border-color: color-mix\(in srgb, var\(--primary\)/);
-  assert.match(stylesheet, /\.search-input\s*\{[^}]*height:\s*56px;[^}]*border:\s*1px solid var\(--line\);[^}]*background:\s*var\(--search-bg\);[^}]*box-shadow:\s*var\(--control-surface-shadow\);/s);
-  assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.search-input\s*\{[^}]*height:\s*50px;[^}]*font-size:\s*16px;/);
+  assert.match(stylesheet, /\.search-input\s*\{[^}]*height:\s*52px;[^}]*border:\s*1px solid var\(--line\);[^}]*background:\s*var\(--search-bg\);[^}]*box-shadow:\s*var\(--control-surface-shadow\);/s);
+  assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.search-input\s*\{[^}]*height:\s*44px;[^}]*font-size:\s*16px;/);
+  assert.match(stylesheet, /@media \(min-width: 768px\) and \(max-width: 1199px\)\s*\{\s*\.search-input \{ height: 48px; \}\s*\.category-bar \{ --track-height: 42px;/);
+  assert.match(stylesheet, /@media \(max-width: 768px\)[\s\S]*?\.category-bar\s*\{[^}]*--track-height: 40px;/);
+  assert.match(stylesheet, /\.category-bar \.filter-chip\s*\{[^}]*min-height: calc\(var\(--track-height\) - 2px\);/);
   assert.match(stylesheet, /\.category-slider\s*\{[^}]*width:\s*min\(100%, 1040px\);/s);
-  assert.match(stylesheet, /\.category-bar\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*46px;[^}]*padding:\s*2px;/s);
+  assert.match(stylesheet, /\.category-bar\s*\{[^}]*width:\s*100%;[^}]*--track-height: 44px;[^}]*min-height: var\(--track-height\);[^}]*padding: 0 2px;/s);
   assert.match(stylesheet, /\.category-bar \.filter-chip\s*\{[^}]*font-size:\s*14px;[^}]*font-weight:\s*600;/s);
   assert.match(stylesheet, /\.category-bar \.filter-chip-count\s*\{[^}]*font-size:\s*12px;/s);
-  assert.match(stylesheet, /@media \(min-width:\s*1024px\)\s*\{\s*\.category-bar\s*\{[^}]*overflow-x:\s*hidden;[^}]*\}\s*\.category-bar \.filter-chip\s*\{[^}]*flex:\s*1 1 0;[^}]*min-width:\s*0;[^}]*padding-inline:\s*6px;/s);
+  assert.match(stylesheet, /@media \(min-width:\s*1024px\)\s*\{\s*\.category-bar \.filter-chip\s*\{[^}]*flex:\s*1 1 0;[^}]*min-width:\s*max-content;[^}]*padding-inline:\s*6px;/s);
   assert.match(stylesheet, /\.category-bar\s*\{\s*--segmented-indicator-inset:\s*3px;\s*--segmented-indicator-edge-inset:\s*1px;/s);
   assert.match(application, /const edgeInset = Math\.max\([\s\S]*?--segmented-indicator-edge-inset[\s\S]*?active\.offsetLeft \+ edgeInset[\s\S]*?active\.offsetWidth - edgeInset \* 2/s);
   assert.match(stylesheet, /\.category-summary\s*\{[^}]*margin:\s*8px auto 12px;[^}]*text-align:\s*center;/s);
