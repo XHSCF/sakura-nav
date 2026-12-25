@@ -69,7 +69,7 @@ function Invoke-Wrangler {
 }
 
 function ConvertFrom-WranglerJson {
-  param([Parameter(Mandatory = $true)][string[]]$Lines)
+  param([Parameter(Mandatory = $true)][AllowEmptyString()][string[]]$Lines)
   $text = ($Lines -join "`n") -replace "\x1b\[[0-9;?]*[ -/]*[@-~]", ""
   $startMatch = [regex]::Match($text, "(?m)^\s*[\[{]")
   if (-not $startMatch.Success) { throw "Wrangler did not return parseable JSON." }
@@ -93,6 +93,7 @@ function Invoke-D1Rows {
 }
 
 function Get-RemoteState {
+  Write-Host 'Checking remote D1 status via Wrangler. The first run may download dependencies...'
   $tableRows = @(Invoke-D1Rows -Sql "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;")
   $tables = @($tableRows | ForEach-Object { [string]$_.name })
   $siteCount = 0
@@ -126,6 +127,7 @@ function Show-RemoteState {
 
 function New-D1Backup {
   New-Item -ItemType Directory -Path $BackupDirectory -Force | Out-Null
+  Write-Host 'Backing up remote D1 before continuing...'
   $stamp = Get-Date -Format "yyyyMMdd-HHmmss-fff"
   $path = Join-Path $BackupDirectory "$($script:DatabaseName)-$stamp.sql"
   Invoke-Wrangler -Arguments @("d1", "export", $script:DatabaseName, "--remote", "--output", $path) | ForEach-Object { Write-Host $_ }
