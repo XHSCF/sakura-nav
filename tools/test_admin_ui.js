@@ -54,12 +54,15 @@ test("private collection admin keeps type and region controls without retired me
 
   assert.match(html, /data-site-private-type-filter/);
   assert.match(html, /data-site-region-filter/);
-  assert.match(html, /data-private-type-settings/);
+  assert.match(html, /data-panel="categories"[^]*data-category-scope="public"[^]*data-scope="private"[^]*data-category-list/);
+  assert.doesNotMatch(html, /data-private-type-settings|privateTypeName_|privateTypeIcon_/);
+  assert.ok(application.includes("/api/admin/private-types/"));
   assert.doesNotMatch(html, /data-site-private-status-filter|data-private-status-field|data-private-verified-field|name="privateStatus"|name="lastVerifiedAt"/);
   assert.doesNotMatch(application, /privateStatus|lastVerifiedAt|privateStatusNames/);
   assert.match(css, /\.settings-grid\s*\{[^}]*align-items:\s*start;/s);
   assert.match(css, /\.collection-settings-card\s*\{[^}]*align-self:\s*start;/s);
-  assert.match(html, /<details class="private-type-settings wide-field" data-private-type-settings>/);
+  assert.match(css, /category-scope.*private.*translateX\(100%\)/);
+  assert.match(application, /fields\.isVisible\.disabled = isPrivate/);
 });
 
 test("admin analytics UI exposes responsive privacy, location and history views", () => {
@@ -86,7 +89,7 @@ test("admin layout keeps Apple-style alignment across desktop, tablet and phone"
   assert.match(css, /\.admin-layout\s*\{[^}]*align-content:\s*start;/s);
   assert.match(css, /\.settings-column\s*\{[^}]*align-content:\s*start;/s);
   assert.match(css, /\.result-count\s*\{[^}]*white-space:\s*nowrap;/s);
-  assert.match(css, /\.switch-control\s*\{[^}]*white-space:\s*nowrap;/s);
+  assert.match(css, /\.switch-control:not\(\[hidden\]\)\s*\{[^}]*white-space:\s*nowrap;/s);
   assert.match(css, /\.switch-control input\s*\{[^}]*width:\s*42px !important;[^}]*appearance:\s*none;/s);
   assert.match(css, /@media \(max-width: 680px\)[\s\S]*?\.admin-panel\.settings-grid\s*\{[^}]*padding:\s*0;[^}]*border:\s*0;/s);
   assert.match(css, /\.dashboard-actions \.secondary-button\s*\{[^}]*color:\s*var\(--primary-strong\);[^}]*background:\s*color-mix\(in srgb, var\(--primary\) 14%, var\(--surface-solid\)\);/s);

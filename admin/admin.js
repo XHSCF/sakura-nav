@@ -12,6 +12,7 @@
     batchSites: [],
     editingSiteId: null,
     editingCategoryId: null,
+    categoryScope: "public",
     idTouched: false,
     toastTimer: 0
   };
@@ -321,7 +322,7 @@
       draft.site = { editingId: state.editingSiteId, values: formDraftValues(siteForm) };
     }
     if (categoryDialog?.open && isFormDirty(categoryForm)) {
-      draft.category = { editingId: state.editingCategoryId, values: formDraftValues(categoryForm) };
+      draft.category = { scope: state.categoryScope, editingId: state.editingCategoryId, values: formDraftValues(categoryForm) };
     }
     if (batchDialog?.open && isFormDirty(batchForm)) draft.batch = { values: formDraftValues(batchForm) };
     draft.hiddenCollections = hiddenSettingsForms.filter((form) => isFormDirty(form)).map((form) => ({
@@ -365,7 +366,6 @@
         form.elements.passphrase.value = "";
         form.elements.passphraseConfirm.value = "";
       }
-      updatePrivateTypePreviews(form);
       updateUnsavedIndicator(form);
       restored = true;
     });
@@ -385,7 +385,9 @@
       updateUnsavedIndicator(siteForm);
       restored = true;
     } else if (draft.category?.values) {
-      const existing = draft.category.editingId ? categoryById(draft.category.editingId) : null;
+      setCategoryScope(draft.category.scope);
+      selectTab("categories");
+      const existing = draft.category.editingId ? editableCategory(draft.category.editingId) : null;
       openCategoryDialog(existing || null);
       if (draft.category.editingId && !existing) state.editingCategoryId = null;
       applyFormDraft(categoryForm, draft.category.values);
@@ -429,7 +431,7 @@
     const headers = { Accept: "application/json", ...(options.headers || {}) };
     if (method !== "GET" && method !== "HEAD" && state.csrf) headers["X-Sakura-CSRF"] = state.csrf;
     const contentMutation = method !== "GET" && method !== "HEAD" && (
-      /^\/api\/admin\/(?:sites|categories)(?:\/|$)/.test(path)
+      /^\/api\/admin\/(?:sites|categories|private-types)(?:\/|$)/.test(path)
       || /^\/api\/admin\/hidden-collections\/[a-z0-9-]+$/.test(path)
       || /^\/api\/admin\/versions\/\d+\/restore$/.test(path)
       || new Set(["/api/admin/reorder", "/api/admin/hidden-settings", "/api/admin/announcement", "/api/admin/import"]).has(path)
@@ -477,7 +479,7 @@
 
   function captureConflictDraft(type) {
     if (type === "site") return { type, editingId: state.editingSiteId, values: formDraftValues(siteForm, true) };
-    if (type === "category") return { type, editingId: state.editingCategoryId, values: formDraftValues(categoryForm, true) };
+    if (type === "category") return { type, scope: state.categoryScope, editingId: state.editingCategoryId, values: formDraftValues(categoryForm, true) };
     if (type?.startsWith("settings:")) {
       const collectionId = type.slice("settings:".length);
       const form = hiddenSettingsForms.find((candidate) => candidate.dataset.collectionId === collectionId);
@@ -505,7 +507,8 @@
       return Boolean(draft.editingId && !existing);
     }
     if (draft.type === "category") {
-      const existing = draft.editingId ? categoryById(draft.editingId) : null;
+      setCategoryScope(draft.scope);
+      const existing = draft.editingId ? editableCategory(draft.editingId) : null;
       if (categoryDialog.open) {
         setFormBaseline(categoryForm);
         categoryDialog.close();
@@ -768,23 +771,56 @@
     });
   }
 
+  const scopeControl = document.querySelector("[data-category-scope]");
+  function setCategoryScope(scope) {
+    state.categoryScope = scope === "private" ? "private" : "public";
+    renderCategories();
+  }
+
+  scopeControl.querySelectorAll("button").forEach(button => {
+    button.addEventListener("click", () => setCategoryScope(button.dataset.scope));
+  });
+
+  function editableCategory(id) {
+    return state.categoryScope === "private"
+      ? privateTypeDefinitions().find(item => item.id === id)
+      : categoryById(id);
+  }
+
   function renderCategories() {
+    const isPrivate = state.categoryScope === "private";
+    const types = privateTypeDefinitions();
+    const categories = state.data.categories;
+    scopeControl.dataset.categoryScope = state.categoryScope;
+    scopeControl.querySelectorAll("button").forEach(button => {
+      button.setAttribute("aria-pressed", String(button.dataset.scope === state.categoryScope));
+      button.querySelector("span").textContent = button.dataset.scope === "private" ? types.length : categories.length;
+    });
+    document.querySelector("[data-add-category]").hidden = isPrivate;
+    document.querySelector("[data-category-help]").textContent = isPrivate
+      ? "可修改名称和图标。分类类型和顺序固定，已有卡片的归属保持不变。"
+      : "分类图标会自动应用到该分类的所有卡片。";
     const list = document.querySelector("[data-category-list]");
     list.replaceChildren();
-    [...state.data.categories].sort((left, right) => left.sortOrder - right.sortOrder).forEach((category) => {
+    const rows = isPrivate ? types : [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
+    rows.forEach((category) => {
       const item = createElement("article", "category-admin-item");
       const iconWrap = createElement("span", "category-admin-icon");
       iconWrap.appendChild(icon(category.icon));
       const copy = createElement("div", "category-admin-copy");
-      copy.append(createElement("strong", "", category.name), createElement("span", "", `${category.id} · ${category.icon}${category.isVisible ? "" : " · 已隐藏"}`));
-      const count = createElement("span", "category-count", `${state.data.sites.filter((site) => !site.isHidden && site.category === category.id).length} 张卡片`);
+      const hidden = !isPrivate && !category.isVisible;
+      copy.append(createElement("strong", "", category.name), createElement("span", "", `${category.id} · ${category.icon}${hidden ? " · 已隐藏" : ""}`));
+      const total = state.data.sites.filter(site => isPrivate
+        ? site.hiddenCollectionId === "private-collection" && (category.id === "all" || (site.privateType || "other") === category.id)
+        : !site.isHidden && site.category === category.id).length;
+      const count = createElement("span", "category-count", `${total} 张卡片`);
       const actions = createElement("div", "row-actions");
-      actions.append(
+      if (!isPrivate) actions.append(
         actionButton("fa-arrow-up", "向前移动", () => moveCategory(category, -1)),
-        actionButton("fa-arrow-down", "向后移动", () => moveCategory(category, 1)),
-        actionButton("fa-edit", "编辑分类", () => openCategoryDialog(category)),
-        actionButton("fa-trash-alt", "删除分类", () => deleteCategory(category), true)
+        actionButton("fa-arrow-down", "向后移动", () => moveCategory(category, 1))
       );
+      actions.append(actionButton("fa-edit", `编辑分类：${category.name}`, () => openCategoryDialog(category)));
+      if (!isPrivate) actions.append(actionButton("fa-trash-alt", "删除分类", () => deleteCategory(category), true));
       item.append(iconWrap, copy, count, actions);
       list.appendChild(item);
     });
@@ -792,7 +828,7 @@
 
   function auditDescription(log) {
     const actions = { create: "新增", "batch-create": "批量新增", update: "修改", delete: "删除", clear: "清空", import: "导入", restore: "恢复", seed: "初始化" };
-    const types = { "hidden-collection": "隐藏收藏", "click-analytics": "点击统计", site: "卡片", category: "分类", settings: "设置", announcement: "公告", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
+    const types = { "private-type": "私人收藏分类", "hidden-collection": "隐藏收藏", "click-analytics": "点击统计", site: "卡片", category: "分类", settings: "设置", announcement: "公告", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
     if (log.action === "reorder") return `调整${types[log.entityType] || "内容"}顺序`;
     const name = log.details?.name ? `“${log.details.name}”` : log.entityId;
     return `${actions[log.action] || log.action}${types[log.entityType] || log.entityType} ${name}`;
@@ -1147,23 +1183,6 @@
     }
   }
 
-  function privateTypesFromForm(form) {
-    return defaultPrivateTypes.map((fallback) => ({
-      id: fallback.id,
-      name: form.elements[`privateTypeName_${fallback.id}`]?.value || fallback.name,
-      icon: form.elements[`privateTypeIcon_${fallback.id}`]?.value || fallback.icon
-    }));
-  }
-
-  function updatePrivateTypePreviews(form) {
-    if (form?.dataset.collectionId !== "private-collection") return;
-    privateTypesFromForm(form).forEach((item) => {
-      const preview = form.querySelector(`[data-private-type-setting="${item.id}"] [data-private-type-icon-preview]`);
-      const safeIcon = /^fa-[a-z0-9-]+$/.test(item.icon) ? item.icon : "fa-link";
-      if (preview) preview.className = `fas ${safeIcon}`;
-    });
-  }
-
   function renderSettings() {
     hiddenSettingsForms.forEach((form) => {
       const settings = hiddenCollectionById(form.dataset.collectionId) || {};
@@ -1189,15 +1208,6 @@
       }
       form.elements.welcome.value = settings.welcome || "";
       form.elements.enabled.checked = settings.enabled === true;
-      if (form.dataset.collectionId === "private-collection") {
-        const configured = Array.isArray(settings.privateTypes) ? settings.privateTypes : [];
-        defaultPrivateTypes.forEach((fallback) => {
-          const value = configured.find((item) => item?.id === fallback.id) || fallback;
-          form.elements[`privateTypeName_${fallback.id}`].value = value.name;
-          form.elements[`privateTypeIcon_${fallback.id}`].value = value.icon;
-        });
-        updatePrivateTypePreviews(form);
-      }
       setFormBaseline(form);
     });
 
@@ -1309,7 +1319,7 @@
     const copy = {
       sites: ["SAKURA 控制台", "内容管理", "管理站点、收藏和草稿，发布后首页自动更新。"],
       analytics: ["匿名访问数据", "访问统计", "查看访问趋势、设备、来源、地区与卡片点击。"],
-      categories: ["分类结构", "分类管理", "维护前台分类名称、图标、显示状态和排列顺序。"],
+      categories: ["分类结构", "分类管理", "管理首页的公开分类和私人收藏的分类栏。"],
       settings: ["数据与安全", "设置与备份", "管理临时公告、隐藏收藏入口、数据库备份和部署状态。"],
       history: ["版本与审计", "修改记录", "查看、恢复历史内容版本和最近的后台操作。"]
     }[tabId] || ["SAKURA 控制台", "内容管理", "管理网站内容。"];
@@ -1669,10 +1679,16 @@
   categoryForm.elements.icon.addEventListener("input", previewCategoryIcon);
 
   function openCategoryDialog(category = null) {
+    const isPrivate = state.categoryScope === "private";
+    if (isPrivate && !category) return;
     categoryForm.reset();
     state.editingCategoryId = category?.id || null;
-    document.querySelector("[data-category-dialog-title]").textContent = category ? "编辑分类" : "添加分类";
+    document.querySelector("[data-category-dialog-title]").textContent = isPrivate ? "编辑私人收藏分类" : category ? "编辑分类" : "添加分类";
     const fields = categoryForm.elements;
+    fields.name.maxLength = isPrivate ? 20 : 30;
+    fields.id.closest("label").hidden = isPrivate;
+    fields.isVisible.closest("label").hidden = isPrivate;
+    fields.isVisible.disabled = isPrivate;
     fields.id.disabled = Boolean(category);
     if (category) {
       fields.id.value = category.id;
@@ -1703,7 +1719,13 @@
     };
     setFormBusy(categoryForm, true);
     try {
-      await api(state.editingCategoryId ? `/api/admin/categories/${encodeURIComponent(state.editingCategoryId)}` : "/api/admin/categories", { method: state.editingCategoryId ? "PUT" : "POST", body: payload });
+      if (state.categoryScope === "private") {
+        await api(`/api/admin/private-types/${encodeURIComponent(state.editingCategoryId)}`, {
+          method: "PUT", body: { name: payload.name, icon: payload.icon }
+        });
+      } else {
+        await api(state.editingCategoryId ? `/api/admin/categories/${encodeURIComponent(state.editingCategoryId)}` : "/api/admin/categories", { method: state.editingCategoryId ? "PUT" : "POST", body: payload });
+      }
       setFormBaseline(categoryForm);
       categoryDialog.close();
       await loadData();
@@ -1769,7 +1791,7 @@
         eyebrow: form.elements.eyebrow.value,
         passphrase: form.elements.passphrase.value,
         welcome: form.elements.welcome.value,
-        privateTypes: collectionId === "private-collection" ? privateTypesFromForm(form) : undefined,
+        privateTypes: collectionId === "private-collection" ? existing.privateTypes : undefined,
         enabled: form.elements.enabled.checked,
         sortOrder: existing?.sortOrder || 0
       } });
@@ -1912,7 +1934,6 @@
   categoryForm?.addEventListener("submit", saveCategory);
   hiddenSettingsForms.forEach((form) => {
     form.addEventListener("submit", saveHiddenSettings);
-    if (form.dataset.collectionId === "private-collection") form.addEventListener("input", () => updatePrivateTypePreviews(form));
   });
   announcementForm?.addEventListener("submit", saveAnnouncement);
   announcementForm?.addEventListener("input", renderAnnouncementPreview);

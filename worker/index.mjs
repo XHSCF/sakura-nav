@@ -1138,6 +1138,24 @@ async function handleCategoryMutation(request, env, pathname) {
   return errorResponse("不支持的分类操作。", 405, "METHOD_NOT_ALLOWED");
 }
 
+async function handlePrivateTypeUpdate(request, env, typeId) {
+  await requireAdmin(env, request, true);
+  const payload = await readJson(request, 4096);
+  const collection = (await listHiddenCollections(env)).find(item => item.id === "private-collection");
+  if (!collection?.privateTypes.some(item => item.id === typeId)) {
+    throw new ApiError("没有找到这个私人收藏分类。", 404, "NOT_FOUND");
+  }
+  const types = validatePrivateTypeDisplays(collection.privateTypes.map(item =>
+    item.id === typeId ? { id: typeId, name: payload?.name, icon: payload?.icon } : item
+  ));
+  const revision = await runContentMutation(request, env, [
+    env.DB.prepare("UPDATE hidden_collections SET private_type_config_json=?, updated_at=CURRENT_TIMESTAMP WHERE id='private-collection'")
+      .bind(JSON.stringify(types)),
+    auditStatement(env, "update", "private-type", typeId, { name: types.find(item => item.id === typeId).name })
+  ], "更新私人收藏分类");
+  return json({ ok: true, revision });
+}
+
 async function handleHiddenCollectionSettings(request, env, collectionId = "") {
   await requireAdmin(env, request, true);
   const payload = await readJson(request, 16 * 1024);
@@ -1478,6 +1496,8 @@ async function handleAdmin(request, env, pathname) {
   if (request.method === "POST" && pathname === "/api/admin/import") return handleImport(request, env);
   if (request.method === "POST" && pathname === "/api/admin/reorder") return handleReorder(request, env);
   if (request.method === "PUT" && pathname === "/api/admin/hidden-settings") return handleHiddenCollectionSettings(request, env, "new-world");
+  const privateTypeMatch = pathname.match(/^\/api\/admin\/private-types\/([a-z0-9-]+)$/);
+  if (request.method === "PUT" && privateTypeMatch) return handlePrivateTypeUpdate(request, env, privateTypeMatch[1]);
   const hiddenCollectionMatch = pathname.match(/^\/api\/admin\/hidden-collections\/([a-z0-9-]+)$/);
   if (request.method === "PUT" && hiddenCollectionMatch) return handleHiddenCollectionSettings(request, env, hiddenCollectionMatch[1]);
   if (request.method === "PUT" && pathname === "/api/admin/announcement") return handleAnnouncementSettings(request, env);

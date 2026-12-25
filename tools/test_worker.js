@@ -562,15 +562,28 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
     body: {
       ...privateCollection,
       passphrase: "MyPrivate收藏",
-      enabled: true,
-      privateTypes: privateCollection.privateTypes.map((item) => item.id === "app" ? { ...item, name: "我的应用", icon: "fa-shopping-bag" } : item)
+      enabled: true
     },
     cookie,
     csrf: login.csrf,
     revision: afterDelete.revision
   }), env);
   assert.equal(enablePrivate.status, 200);
-  const enabledRevision = (await enablePrivate.json()).revision;
+  const privateRevision = (await enablePrivate.json()).revision;
+  const updateType = (id, name, icon, revision = privateRevision) => module.default.fetch(request("/api/admin/private-types/" + id, {
+    method: "PUT", cookie, csrf: login.csrf, revision, body: { name, icon, enabled: false, passphrase: "ignored" }
+  }), env);
+  const readPrivate = () => env.DB.prepare("SELECT passphrase, enabled, name, icon, welcome, eyebrow FROM hidden_collections WHERE id='private-collection'").first();
+  const beforeTypeUpdate = await readPrivate();
+  assert.equal((await updateType("unknown", "新分类", "fa-link")).status, 404);
+  assert.equal((await updateType("app", "全部", "fa-link")).status, 400);
+  assert.equal((await updateType("app", "我的应用", "bad")).status, 400);
+  const editedType = await updateType("app", "我的应用", "fa-shopping-bag");
+  assert.equal(editedType.status, 200);
+  const enabledRevision = (await editedType.json()).revision;
+  assert.equal(enabledRevision, privateRevision + 1);
+  assert.equal((await updateType("app", "过期修改", "fa-link")).status, 409);
+  assert.deepEqual(await readPrivate(), beforeTypeUpdate);
   const privateSite = {
     id: "private-test-site",
     name: "私人测试卡片",

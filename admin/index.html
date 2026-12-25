@@ -183,9 +183,13 @@
 
         <section class="admin-panel" data-panel="categories" hidden>
           <div class="panel-heading">
-            <div><h2>分类管理</h2><p>分类图标会自动应用到该分类的所有卡片。</p></div>
+            <div class="category-scope" role="group" aria-label="分类范围" data-category-scope="public">
+              <button type="button" data-scope="public" aria-pressed="true">公开分类 <span></span></button>
+              <button type="button" data-scope="private" aria-pressed="false"><i class="fas fa-lock" aria-hidden="true"></i>私人收藏 <span></span></button>
+            </div>
             <button class="primary-button" type="button" data-add-category><i class="fas fa-plus"></i><span>添加分类</span></button>
           </div>
+          <p class="category-help" data-category-help></p>
           <div class="category-admin-list" data-category-list></div>
         </section>
 
@@ -234,7 +238,7 @@
 
           <div class="settings-column">
             <form class="settings-card collection-settings-card admin-form" id="private" data-hidden-settings-form data-collection-id="private-collection">
-            <div class="panel-heading compact-heading"><div><h2>私人收藏设置</h2><p>更改入口信息和分类栏。</p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
+            <div class="panel-heading compact-heading"><div><h2>私人收藏设置</h2><p>更改入口信息和解锁口令。</p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
             <div class="form-grid two-columns">
               <label><span>板块名称</span><input name="name" maxlength="30" required></label>
               <label><span>图标类名</span><input name="icon" maxlength="64" placeholder="fa-lock" required></label>
@@ -244,17 +248,6 @@
               <label class="wide-field"><span>欢迎词</span><input name="welcome" maxlength="80" required></label>
             </div>
             <div class="settings-save-row">
-              <details class="private-type-settings wide-field" data-private-type-settings>
-                <summary><span>分类栏设置</span></summary>
-                <p>可以修改前台名称和本地图标；内部类型保持固定，已有卡片不会失去归类。</p>
-                <div class="private-type-settings-grid">
-                  <div class="private-type-setting-row" data-private-type-setting="all"><i class="fas fa-layer-group" data-private-type-icon-preview aria-hidden="true"></i><label><span>全部</span><input name="privateTypeName_all" maxlength="20" required></label><label><span>图标</span><input name="privateTypeIcon_all" maxlength="64" pattern="fa-[a-z0-9-]+" required></label></div>
-                  <div class="private-type-setting-row" data-private-type-setting="app"><i class="fas fa-mobile-alt" data-private-type-icon-preview aria-hidden="true"></i><label><span>已购应用</span><input name="privateTypeName_app" maxlength="20" required></label><label><span>图标</span><input name="privateTypeIcon_app" maxlength="64" pattern="fa-[a-z0-9-]+" required></label></div>
-                  <div class="private-type-setting-row" data-private-type-setting="website"><i class="fas fa-globe" data-private-type-icon-preview aria-hidden="true"></i><label><span>私人网站</span><input name="privateTypeName_website" maxlength="20" required></label><label><span>图标</span><input name="privateTypeIcon_website" maxlength="64" pattern="fa-[a-z0-9-]+" required></label></div>
-                  <div class="private-type-setting-row" data-private-type-setting="resource"><i class="fas fa-archive" data-private-type-icon-preview aria-hidden="true"></i><label><span>备用资源</span><input name="privateTypeName_resource" maxlength="20" required></label><label><span>图标</span><input name="privateTypeIcon_resource" maxlength="64" pattern="fa-[a-z0-9-]+" required></label></div>
-                  <div class="private-type-setting-row" data-private-type-setting="other"><i class="fas fa-tags" data-private-type-icon-preview aria-hidden="true"></i><label><span>未分类</span><input name="privateTypeName_other" maxlength="20" required></label><label><span>图标</span><input name="privateTypeIcon_other" maxlength="64" pattern="fa-[a-z0-9-]+" required></label></div>
-                </div>
-              </details>
               <span class="unsaved-indicator" data-unsaved-indicator hidden>尚未保存</span>
               <button class="primary-button" type="submit"><i class="fas fa-save"></i><span>保存私人收藏设置</span></button>
             </div>
