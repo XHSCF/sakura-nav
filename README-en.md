@@ -10,6 +10,10 @@ I use this site to keep my bookmarks in one place. I can save a streaming site, 
 - **Revisit a link.** Open the top-right menu and choose “最近访问”. Each browser keeps its own list of the last 12 distinct sites you opened.
 - **Change the appearance.** Pick an accent color from the palette. Light and dark modes can follow the system or be set manually.
 
+## Local demo
+
+Run `node tools/demo.cjs` from the repository root and open the [local demo](http://127.0.0.1:8000/). Choose “芝麻开门” in the top-right menu. Enter 123 for New World or 321 for Private Collection. Both use sample cards only. The demo never connects to the production database. Press Ctrl+C to stop.
+
 ## Homepage preview
 
 ![Desktop homepage in dark mode with search, categories and site cards](docs/screenshots/desktop-dark.png)

@@ -565,19 +565,21 @@ async function listSites(env, { admin = false, hidden = null, hiddenCollectionId
 async function listHiddenCollections(env, { includePassphrase = false } = {}) {
   const result = await env.DB.prepare("SELECT id, name, icon, eyebrow, passphrase, welcome, enabled, sort_order, private_type_config_json, created_at, updated_at FROM hidden_collections ORDER BY sort_order, rowid").all();
   return (result.results || []).map((row) => {
+    // Ignore the public plaintext seed from migrations 0002/0009. Never reset an existing hash.
+    const seeded = row.id === "new-world" && row.passphrase === "开门";
     const collection = {
       id: row.id,
       name: row.name,
       icon: row.icon,
       eyebrow: row.eyebrow,
       welcome: row.welcome,
-      enabled: Boolean(row.enabled),
+      enabled: !seeded && Boolean(row.enabled),
       sortOrder: Number(row.sort_order) || 0,
       createdAt: row.created_at,
       updatedAt: row.updated_at
     };
     if (row.id === "private-collection") collection.privateTypes = parsePrivateTypeDisplays(row.private_type_config_json);
-    if (includePassphrase) collection.passphrase = row.passphrase || "";
+    if (includePassphrase) collection.passphrase = seeded ? "" : row.passphrase || "";
     return collection;
   });
 }
@@ -1141,6 +1143,9 @@ async function handleHiddenCollectionSettings(request, env, collectionId = "") {
   if (!existing) throw new ApiError("没有找到这个隐藏收藏。", 404, "NOT_FOUND");
   const collection = validateHiddenCollectionPayload(payload, { fixedId: id, allowEmptyPassphrase: Boolean(existing.passphrase) });
   if (collection.passphrase) {
+    if (["123", "321", "开门"].includes(collection.passphrase)) {
+      throw new ApiError("请使用独立口令，不能使用公开的示例口令。");
+    }
     for (const duplicate of rows) {
       if (duplicate.id !== id && await matchesEntry(collection.passphrase, duplicate.passphrase)) {
         throw new ApiError(`入口暗号与“${duplicate.name}”重复，请使用不同暗号。`, 409, "DUPLICATE_PASSPHRASE");

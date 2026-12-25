@@ -14,6 +14,8 @@ Use the dashboard JSON export for content backups. The public snapshot excludes 
 
 ## Preview and validation
 
+Use the [local demo](../README-en.md#local-demo) to try the two collections. The static preview and Wrangler do not enable demo codes.
+
 Run `python -m http.server 8000 --bind 127.0.0.1` from the repository root and open `http://127.0.0.1:8000/`. This static preview uses the bundled snapshot. For the dashboard and API, use the local Wrangler instructions in [Admin setup](admin-setup.md).
 
 Check the site, frontend and working changes before committing.

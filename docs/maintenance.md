@@ -18,6 +18,8 @@ python tools/sync_snapshot.py
 
 ## 本地预览与检查
 
+体验两个隐藏板块请使用 [本地演示](../README.md#本地演示)。普通静态预览和 Wrangler 不启用演示口令。
+
 在仓库根目录运行 `python -m http.server 8000 --bind 127.0.0.1`，打开 `http://127.0.0.1:8000/`。静态预览使用公开快照。调试后台和数据库请按 [后台部署说明](admin-setup.md) 的本地开发步骤启动 Wrangler。
 
 提交前检查站点、前端和文件差异。

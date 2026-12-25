@@ -213,6 +213,45 @@ test("frontend loads database data with a bundled snapshot fallback", () => {
   assert.doesNotMatch(analytics, /CF-Connecting-IP|User-Agent/);
 });
 
+test("loopback demo serves only exact fixture matches and public files", async (t) => {
+  const server = require("./demo.cjs").createDemoServer();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const unlock = passphrase => fetch(origin + "/api/public/hidden", {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ passphrase })
+  });
+  for (const [code, id, site] of [["123", "new-world", "demo-world"], ["321", "private-collection", "demo-private"]]) {
+    const response = await unlock(code);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const { data } = await response.json();
+    assert.equal(data.id, id);
+    assert.deepEqual(data.sites.map(item => item.id), [site]);
+    assert.ok(!("passphrase" in data));
+  }
+  for (const wrong of ["", "1234", "32", "12 3", 321]) assert.equal((await unlock(wrong)).status, 403);
+  for (const file of ["/.dev.vars", "/tools/demo.cjs", "/worker/index.mjs", "/admin/"]) {
+    assert.equal((await fetch(origin + file)).status, 404);
+  }
+  const publicData = await (await fetch(origin + "/api/public/data")).json();
+  assert.deepEqual(publicData.data.sites.map(item => item.id), ["demo-public"]);
+  assert.doesNotMatch(JSON.stringify(publicData), /demo-world|demo-private|passphrase|hiddenCollections/);
+  const snapshot = await fetch(origin + "/assets/js/sites-data.js");
+  assert.equal(snapshot.status, 200);
+  assert.doesNotMatch(await snapshot.text(), /demo-world|demo-private|passphrase/);
+});
+
+test("fresh production database has no working example credentials", async () => {
+  const { default: worker } = await workerPromise;
+  const DB = new TestD1Database();
+  for (const passphrase of ["123", "321", "开门"]) {
+    const response = await worker.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase } }), { DB });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).data, undefined);
+  }
+});
+
 test("worker login, CRUD, public data and hidden unlock work against migrated D1 data", async () => {
   const module = await workerPromise;
   const env = {
@@ -366,9 +405,18 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   assert.equal((await missingRevisionResponse.json()).code, "CONTENT_REVISION_REQUIRED");
 
   const newWorld = currentAdminData.hiddenCollections.find((collection) => collection.id === "new-world");
+  assert.equal(newWorld.hasPassphrase, false);
+  assert.equal(newWorld.enabled, false);
+  for (const passphrase of ["", "123", "321", "开门"]) {
+    const response = await module.default.fetch(request("/api/admin/hidden-collections/new-world", {
+      method: "PUT", body: { ...newWorld, enabled: true, passphrase },
+      cookie, csrf: login.csrf, revision: currentAdminData.revision
+    }), env);
+    assert.equal(response.status, 400);
+  }
   const hiddenSettingsResponse = await module.default.fetch(request("/api/admin/hidden-collections/new-world", {
     method: "PUT",
-    body: newWorld,
+    body: { ...newWorld, enabled: true, passphrase: "World-Test-Only" },
     cookie,
     csrf: login.csrf,
     revision: currentAdminData.revision
@@ -405,7 +453,7 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
 
   const invalidUnlock = await module.default.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: "开 门" } }), env);
   assert.equal(invalidUnlock.status, 403);
-  const validUnlock = await module.default.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: " 开门 " } }), env);
+  const validUnlock = await module.default.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: " World-Test-Only " } }), env);
   assert.equal(validUnlock.status, 200);
   assert.ok((await validUnlock.json()).data.sites.length > 0);
 
@@ -438,7 +486,7 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   }), env);
   assert.equal(missingOriginVisit.status, 403);
   const missingOriginUnlock = await module.default.fetch(request("/api/public/hidden", {
-    method: "POST", body: { passphrase: "开门" }, origin: null
+    method: "POST", body: { passphrase: "World-Test-Only" }, origin: null
   }), env);
   assert.equal(missingOriginUnlock.status, 403);
 
@@ -558,13 +606,13 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
     (({ privateType, appStoreRegion, privateStatus, lastVerifiedAt }) => ({ privateType, appStoreRegion, privateStatus, lastVerifiedAt }))(privateBackupPayload.sites.find((site) => site.id === privateSite.id)),
     { privateType: "app", appStoreRegion: "us", privateStatus: undefined, lastVerifiedAt: undefined }
   );
-  const newWorldUnlock = await module.default.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: "开门" } }), env);
+  const newWorldUnlock = await module.default.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: "World-Test-Only" } }), env);
   assert.equal((await newWorldUnlock.json()).data.sites.some((site) => site.id === privateSite.id), false);
 
   const latest = (await (await module.default.fetch(request("/api/admin/data", { cookie }), env)).json()).data;
   const duplicatePassphrase = await module.default.fetch(request("/api/admin/hidden-collections/private-collection", {
     method: "PUT",
-    body: { ...latest.hiddenCollections.find((collection) => collection.id === "private-collection"), passphrase: "开门", enabled: true },
+    body: { ...latest.hiddenCollections.find((collection) => collection.id === "private-collection"), passphrase: "World-Test-Only", enabled: true },
     cookie,
     csrf: login.csrf,
     revision: latest.revision
@@ -578,12 +626,14 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   assert.doesNotMatch(JSON.stringify(latest), /MyPrivate收藏|pbkdf2-sha256/);
   const auth = { cookie, csrf: login.csrf };
   let revision = latest.revision;
-  const blankSave = await module.default.fetch(request("/api/admin/hidden-collections/private-collection", {
-    method: "PUT", ...auth, revision,
-    body: { ...latest.hiddenCollections.find(item => item.id === "private-collection"), passphrase: "" }
-  }), env);
-  assert.equal(blankSave.status, 200);
-  revision = (await blankSave.json()).revision;
+  for (const collection of latest.hiddenCollections) {
+    const blankSave = await module.default.fetch(request("/api/admin/hidden-collections/" + collection.id, {
+      method: "PUT", ...auth, revision, body: { ...collection, passphrase: "" }
+    }), env);
+    assert.equal(blankSave.status, 200);
+    revision = (await blankSave.json()).revision;
+    assert.deepEqual(await credentials(), before);
+  }
   assert.deepEqual(await credentials(), before);
   for (const version of [5, 6]) {
     const backup = { ...privateBackupPayload, version };
@@ -608,10 +658,10 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   assert.equal(limitedUnlock.status, 429);
   assert.equal((await limitedUnlock.json()).code, "TOO_MANY_ATTEMPTS");
   const unlock = (ip, passphrase) => module.default.fetch(request("/api/public/hidden", { method: "POST", ip, body: { passphrase } }), env);
-  assert.equal((await unlock("203.0.113.8", "开门")).status, 429);
-  assert.equal((await unlock("203.0.113.9", "开门")).status, 200);
+  assert.equal((await unlock("203.0.113.8", "World-Test-Only")).status, 429);
+  assert.equal((await unlock("203.0.113.9", "World-Test-Only")).status, 200);
   await env.DB.prepare("UPDATE login_attempts SET window_started=window_started-901").run();
-  assert.equal((await unlock("203.0.113.8", "开门")).status, 200);
+  assert.equal((await unlock("203.0.113.8", "World-Test-Only")).status, 200);
   const results = await Promise.all(Array.from({ length: 8 }, () => unlock("203.0.113.8", "wrong")));
   assert.equal(results.filter(r => r.status === 403).length, 5);
   assert.equal(results.filter(r => r.status === 429).length, 3);
@@ -627,6 +677,7 @@ test("fifth-round history, maintenance, batch, click analytics and announcement 
     ADMIN_SESSION_SECRET: "a-test-session-secret-that-is-longer-than-32-characters",
     PUBLIC_CLICK_LIMIT_PER_MINUTE: "60"
   };
+  await env.DB.prepare("UPDATE hidden_collections SET passphrase=? WHERE id='new-world'").bind("existing-test-secret").run();
   const loginResponse = await module.default.fetch(request("/api/admin/login", {
     method: "POST", body: { username: "admin", password: "correct horse battery staple" }
   }), env);
@@ -726,6 +777,10 @@ test("two legacy credentials migrate independently without changing cards or rev
   const revision = await read("SELECT value FROM settings WHERE key='content_revision'");
   await worker.scheduled({}, { DB }, {});
   const hashes = await read("SELECT id, passphrase FROM hidden_collections ORDER BY id");
+  for (const passphrase of ["123", "321"]) {
+    const response = await worker.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase } }), { DB });
+    assert.equal(response.status, 403);
+  }
   assert.equal(new Set(hashes.map(row => row.passphrase.split("$")[2])).size, 2);
   for (const row of hashes) {
     const response = await worker.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: row.id + "-sample" } }), { DB });
