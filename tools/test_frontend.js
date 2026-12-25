@@ -622,9 +622,9 @@ test("segmented controls use one sliding indicator without bounce", () => {
   assert.match(stylesheet, /\.category-bar \.filter-chip\.is-active,[\s\S]*?\.category-bar \.filter-chip\[aria-pressed="true"\]\s*\{[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/s);
   assert.match(stylesheet, /\.site-card-action\s*\{[^}]*box-shadow:\s*none;/s);
   assert.match(stylesheet, /\.site-card-action:focus-visible\s*\{[^}]*box-shadow:\s*none;[^}]*outline:\s*3px solid color-mix\(in srgb, var\(--primary\) 24%, transparent\);/s);
-  assert.match(application, /function ensureSegmentedIndicator\(container\)[\s\S]*container\.prepend\(indicator\)/);
+  assert.match(application, /viewport\.appendChild\(indicator\)[\s\S]*container\.parentElement\.prepend\(viewport\)/);
   assert.match(application, /categoryBar\.querySelectorAll\("\.filter-chip"\).*segmentedResizeObserver\.observe\(chip\)/);
-  assert.match(application, /const edgeInset = Math\.max\([\s\S]*?--segmented-indicator-edge-inset[\s\S]*?indicator\.style\.setProperty\("--segmented-indicator-x", `\$\{active\.offsetLeft \+ edgeInset\}px`\)[\s\S]*?indicator\.style\.setProperty\("--segmented-indicator-width", `\$\{Math\.max\(0, active\.offsetWidth - edgeInset \* 2\)\}px`\)/);
+  assert.match(application, /container\.addEventListener\("scroll", syncScroll, \{ passive: true \}\)/);
   assert.match(application, /const shouldAnimate = animate && !reducedMotion/);
   assert.doesNotMatch(stylesheet, /is-bouncing|segmented-control-bounce/);
   assert.doesNotMatch(application, /is-bouncing|animationend/);
@@ -689,8 +689,8 @@ test("search and categories use a compact Telegram-style hierarchy", () => {
   assert.match(stylesheet, /\.category-bar \.filter-chip\s*\{[^}]*font-size:\s*14px;[^}]*font-weight:\s*600;/s);
   assert.match(stylesheet, /\.category-bar \.filter-chip-count\s*\{[^}]*font-size:\s*12px;/s);
   assert.match(stylesheet, /@media \(min-width:\s*1024px\)\s*\{\s*\.category-bar \.filter-chip\s*\{[^}]*flex:\s*1 1 0;[^}]*min-width:\s*max-content;[^}]*padding-inline:\s*6px;/s);
-  assert.match(stylesheet, /\.category-bar\s*\{\s*--segmented-indicator-inset:\s*calc\(2px \+ var\(--hit-extension\)\);\s*--segmented-indicator-edge-inset:\s*1px;/s);
-  assert.match(application, /const edgeInset = Math\.max\([\s\S]*?--segmented-indicator-edge-inset[\s\S]*?active\.offsetLeft \+ edgeInset[\s\S]*?active\.offsetWidth - edgeInset \* 2/s);
+  assert.match(stylesheet, /\.indicator-viewport\s*\{[^}]*inset: 2px;[^}]*overflow: hidden;/);
+  assert.match(application, /active\.matches\(":first-of-type"\) \? 0 : left \+ 1[\s\S]*active\.matches\(":last-of-type"\) \? edge : -1/);
   assert.match(stylesheet, /\.category-summary\s*\{[^}]*margin:\s*8px auto 12px;[^}]*text-align:\s*center;/s);
   assert.match(application, /const categorySummary = result\?\.closest\("\.category-summary"\);/);
   assert.match(application, /function activeResultTarget\(\)\s*\{[\s\S]*?if \(state\.view === "history" && contentUtilities\) return contentUtilities;[\s\S]*?if \(categorySummary\) return categorySummary;[\s\S]*?if \(accessNotice\) return accessNotice;/s);

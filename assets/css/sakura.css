@@ -912,6 +912,8 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 
 /* Keep the glass stationary. Only the inset, rounded viewport scrolls. */
 .category-track {
+  position: relative;
+  isolation: isolate;
   --track-height: 42px;
   --track-edge: 6px;
   --hit-extension: 0px;
@@ -2541,16 +2543,19 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 }
 
 /* Telegram-style category control: one softly tinted indicator slides beneath stable labels. */
-.category-bar {
-  --segmented-indicator-inset: calc(2px + var(--hit-extension));
-  --segmented-indicator-edge-inset: 1px;
+.indicator-viewport {
+  position: absolute;
+  inset: 2px;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .segmented-indicator {
   position: absolute;
   z-index: 0;
-  top: var(--segmented-indicator-inset);
-  bottom: var(--segmented-indicator-inset);
+  top: 0;
+  bottom: 0;
   left: 0;
   width: var(--segmented-indicator-width, 0px);
   border: 1px solid var(--category-selected-border);
@@ -2566,7 +2571,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
     opacity 120ms ease;
 }
 
-.has-segmented-indicator > .segmented-indicator {
+.has-segmented-indicator .segmented-indicator {
   opacity: 1;
 }
 

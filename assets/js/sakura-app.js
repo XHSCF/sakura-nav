@@ -412,37 +412,45 @@
 
     function ensureSegmentedIndicator(container) {
       if (!container) return null;
-      let indicator = container.querySelector("[data-segmented-indicator]");
-      if (indicator) return indicator;
-      indicator = document.createElement("span");
+      const viewport = document.createElement("span");
+      viewport.className = "indicator-viewport";
+      viewport.setAttribute("aria-hidden", "true");
+      const indicator = document.createElement("span");
       indicator.className = "segmented-indicator";
       indicator.dataset.segmentedIndicator = "";
-      indicator.setAttribute("aria-hidden", "true");
-      container.prepend(indicator);
+      viewport.appendChild(indicator);
+      container.parentElement.prepend(viewport);
+      // Native scrolling must not animate with the selection transition.
+      const syncScroll = () => indicator.style.left = `${-container.scrollLeft}px`;
+      container.addEventListener("scroll", syncScroll, { passive: true });
+      syncScroll();
       return indicator;
     }
 
     let privateChipObserver;
     const categoryIndicator = ensureSegmentedIndicator(categoryBar);
-    let privateTypeIndicator = ensureSegmentedIndicator(privateTypeFilter);
+    const privateTypeIndicator = ensureSegmentedIndicator(privateTypeFilter);
 
     function updateSegmentedIndicator(container, indicator, animate = false) {
       if (!container || !indicator) return;
       const active = container.querySelector(".filter-chip.is-active");
       if (!active) {
-        container.classList.remove("has-segmented-indicator");
+        container.parentElement.classList.remove("has-segmented-indicator");
         return;
       }
 
-      const shouldAnimate = animate && !reducedMotion && container.classList.contains("has-segmented-indicator");
+      const shouldAnimate = animate && !reducedMotion && container.parentElement.classList.contains("has-segmented-indicator");
       indicator.classList.toggle("is-snapping", !shouldAnimate);
-      const edgeInset = Math.max(
-        0,
-        Number.parseFloat(getComputedStyle(container).getPropertyValue("--segmented-indicator-edge-inset")) || 0
-      );
-      indicator.style.setProperty("--segmented-indicator-x", `${active.offsetLeft + edgeInset}px`);
-      indicator.style.setProperty("--segmented-indicator-width", `${Math.max(0, active.offsetWidth - edgeInset * 2)}px`);
-      container.classList.add("has-segmented-indicator");
+      const viewport = indicator.parentElement.getBoundingClientRect();
+      const chip = active.getBoundingClientRect();
+      const left = chip.left - viewport.left + container.scrollLeft;
+      const start = active.matches(":first-of-type") ? 0 : left + 1;
+      const edge = container.getBoundingClientRect().left - viewport.left;
+      const end = left + chip.width + (active.matches(":last-of-type") ? edge : -1);
+      indicator.style.left = `${-container.scrollLeft}px`;
+      indicator.style.setProperty("--segmented-indicator-x", `${start}px`);
+      indicator.style.setProperty("--segmented-indicator-width", `${Math.max(0, end - start)}px`);
+      container.parentElement.classList.add("has-segmented-indicator");
       if (!shouldAnimate) {
         void indicator.offsetWidth;
         indicator.classList.remove("is-snapping");
@@ -1077,7 +1085,7 @@
           privateTypeFilter.replaceChildren(...buttons);
           buttons.forEach(button => privateChipObserver?.observe(button));
           privateTypeFilter.dataset.privateTypeSignature = filterSignature;
-          privateTypeIndicator = ensureSegmentedIndicator(privateTypeFilter);
+          privateTypeFilter.scrollLeft = 0;
         }
         updatePressed(privateTypeFilter, "privateType", state.privateType, animatePrivateType && !shouldRebuildFilter);
       }
@@ -1356,8 +1364,8 @@
         privateChipObserver?.disconnect();
         privateTypeFilter.replaceChildren();
         delete privateTypeFilter.dataset.privateTypeSignature;
-        privateTypeFilter.classList.remove("has-segmented-indicator");
-        privateTypeIndicator = null;
+        privateTypeFilter.parentElement.classList.remove("has-segmented-indicator");
+        privateTypeIndicator?.removeAttribute("style");
       }
       if (privateTools) {
         privateTools.hidden = true;
