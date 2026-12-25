@@ -433,9 +433,13 @@ test("all normal and hidden cards render actions with the expected visit behavio
   assert.match(stylesheet, /\.site-card-link\s*\{[^}]*border:\s*1px solid var\(--card-border\);[^}]*background:\s*var\(--card-bg\);[^}]*box-shadow:\s*var\(--card-shadow\);/s);
   assert.doesNotMatch(stylesheet, /\.site-card-link\s*\{[^}]*transition:\s*background-color/s);
   assert.doesNotMatch(stylesheet, /\.site-card-link\s*\{[^}]*box-shadow:\s*0 1px 0/s);
+  assert.match(stylesheet, /@media \(max-width: 719px\)\s*\{\s*\.site-grid \{ grid-template-columns: minmax\(0, 1fr\);/);
   assert.match(stylesheet, /@media \(max-width:\s*470px\)[\s\S]*?\.site-grid\s*\{[^}]*gap:\s*10px;[^}]*\}\s*\.site-card-link\s*\{[^}]*min-height:\s*104px;/);
-  assert.match(stylesheet, /\.site-card-copy\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 0;[^}]*justify-content:\s*center;[^}]*flex-direction:\s*column;[^}]*padding-right:\s*100px;/s);
-  assert.match(stylesheet, /\.site-card-actions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*16px;[^}]*width:\s*92px;[^}]*flex-direction:\s*column;[^}]*gap:\s*7px;[^}]*transform:\s*translateY\(-50%\);/s);
+  assert.match(stylesheet, /\.site-card-copy\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 0;[^}]*justify-content:\s*center;[^}]*flex-direction:\s*column;/s);
+  assert.match(application, /cardBody\.append\(iconBox, copy\);[\s\S]*cardBody\.appendChild\(actions\);/);
+  assert.match(stylesheet, /\.site-card-actions\s*\{[^}]*width:\s*max-content;[^}]*min-width:\s*92px;[^}]*max-width:\s*38%;[^}]*flex-direction:\s*column;[^}]*gap:\s*7px;/s);
+  assert.match(stylesheet, /\.site-card-action\s*\{[^}]*overflow-wrap:\s*anywhere;/);
+  assert.match(stylesheet, /\.site-card-action > span\s*\{[^}]*white-space:\s*normal;/);
   assert.match(stylesheet, /\.site-card-action\s*\{[^}]*min-height:\s*36px;[^}]*border-radius:\s*999px;[^}]*font-size:\s*12px;/s);
   assert.match(stylesheet, /\.site-card-title-row\s*\{[^}]*display:\s*flex;[^}]*min-width:\s*0;[^}]*align-items:\s*center;[^}]*flex-wrap:\s*wrap;[^}]*gap:\s*5px 8px;/s);
   assert.match(stylesheet, /\.site-card-new\s*\{[^}]*flex:\s*0 0 auto;[^}]*border:\s*0;[^}]*color:\s*var\(--primary-strong\);[^}]*background:\s*var\(--action-bg\);[^}]*box-shadow:\s*none;[^}]*font-size:\s*10px;/s);
@@ -461,9 +465,9 @@ test("all normal and hidden cards render actions with the expected visit behavio
   assert.match(stylesheet, /@media \(hover: hover\) and \(pointer: fine\) and \(prefers-reduced-motion: no-preference\)\s*\{\s*\.site-card-link\s*\{[^}]*transition: transform 200ms ease, border-color 200ms ease;\s*\}\s*\.site-card:hover \.site-card-link\s*\{\s*transform: translateY\(-1px\);/);
   assert.doesNotMatch(stylesheet, /\.site-card-link:hover\s*\{[^}]*background:/s);
   assert.match(stylesheet, /\.site-card-link:active\s*\{[^}]*transform:\s*none;/s);
-  assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.site-card-actions\s*\{[^}]*right:\s*14px;[^}]*width:\s*88px;[\s\S]*?\.site-card-copy\s*\{[^}]*padding-right:\s*94px;[\s\S]*?\.site-card-title\s*\{[^}]*font-size:\s*17px;[\s\S]*?\.site-card-description\s*\{[^}]*font-size:\s*14px;[\s\S]*?\.site-icon\s*\{[^}]*flex-basis:\s*60px;[^}]*width:\s*60px;[^}]*height:\s*60px;/);
-  assert.match(stylesheet, /@media \(max-width:\s*470px\)[\s\S]*?\.site-card-link\s*\{[^}]*gap:\s*10px;[^}]*padding:\s*8px 12px;[\s\S]*?\.site-card-actions\s*\{[^}]*width:\s*76px;[\s\S]*?\.site-card-copy\s*\{[^}]*padding-right:\s*84px;[\s\S]*?\.site-icon\s*\{[^}]*flex-basis:\s*52px;/);
-  assert.match(stylesheet, /@media \(max-width:\s*350px\)[\s\S]*?\.site-card-actions\s*\{[^}]*width:\s*70px;[\s\S]*?\.site-card-copy\s*\{[^}]*padding-right:\s*78px;[\s\S]*?\.site-icon\s*\{[^}]*flex-basis:\s*48px;/);
+  assert.match(stylesheet, /@media \(max-width:\s*768px\)[\s\S]*?\.site-card-actions\s*\{[^}]*min-width:\s*88px;[\s\S]*?\.site-card-title\s*\{[^}]*font-size:\s*17px;[\s\S]*?\.site-card-description\s*\{[^}]*font-size:\s*14px;[\s\S]*?\.site-icon\s*\{[^}]*flex-basis:\s*60px;[^}]*width:\s*60px;[^}]*height:\s*60px;/);
+  assert.match(stylesheet, /@media \(max-width:\s*470px\)[\s\S]*?\.site-card-link\s*\{[^}]*gap:\s*10px;[^}]*padding:\s*8px 12px;[\s\S]*?\.site-card-actions\s*\{[^}]*min-width:\s*76px;[\s\S]*?\.site-icon\s*\{[^}]*flex-basis:\s*52px;/);
+  assert.match(stylesheet, /@media \(max-width:\s*350px\)[\s\S]*?\.site-card-actions\s*\{[^}]*min-width:\s*70px;[\s\S]*?\.site-icon\s*\{[^}]*flex-basis:\s*48px;/);
   assert.doesNotMatch(application, /sakura-favorites|favorite-button|favorite-order|scheduleFavoriteFocus|toggleFavorite|moveFavorite/);
   assert.doesNotMatch(stylesheet, /favorite-button|favorite-order|has-order-controls|--favorite-foreground/);
 });

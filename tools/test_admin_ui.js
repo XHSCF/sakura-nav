@@ -44,7 +44,7 @@ test("card editor keeps clear sections and a single explicit scroll region", () 
   assert.match(css, /html\.has-open-dialog, body\.has-open-dialog/);
   assert.match(css, /\.admin-dialog, \.confirm-dialog[^}]*overflow: visible;/s);
   assert.match(css, /\.preview-copy strong \{[^}]*display: -webkit-box;[^}]*-webkit-line-clamp: 2;/s);
-  assert.match(css, /@media \(max-width: 380px\)[\s\S]*?\.admin-card-preview \{ grid-template-columns: 48px minmax\(0, 1fr\) 70px;/);
+  assert.match(css, /@media \(max-width: 380px\)[\s\S]*?\.admin-card-preview \{ grid-template-columns: 48px minmax\(0, 1fr\) fit-content\(38%\); --preview-action-min: 70px;/);
 });
 
 test("private collection admin keeps type and region controls without retired metadata", () => {

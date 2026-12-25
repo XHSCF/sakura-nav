@@ -1419,28 +1419,26 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   display: none;
 }
 
+/* Let the longer label size both buttons while reserving space for the card copy. */
 .site-card-actions {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  right: 16px;
   display: flex;
-  width: 92px;
+  flex: none;
+  width: max-content;
+  min-width: 92px;
+  max-width: 38%;
   flex-direction: column;
   gap: 7px;
-  margin: 0;
-  transform: translateY(-50%);
+  margin-left: -8px;
 }
 
 .site-card-action {
   display: flex;
   min-width: 0;
   min-height: 36px;
-  flex: 1 1 0;
+  flex: none;
   align-items: center;
   justify-content: center;
   padding: 8px 9px;
-  overflow: hidden;
   border: 0;
   border-radius: 999px;
   color: var(--primary-strong);
@@ -1450,8 +1448,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   font-weight: 780;
   line-height: 1.2;
   text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   transition: color 0.2s ease, background-color 0.2s ease;
 }
 
@@ -1518,7 +1515,6 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   min-height: 76px;
   justify-content: center;
   flex-direction: column;
-  padding-right: 100px;
 }
 
 .site-card-title-row {
@@ -2312,22 +2308,13 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
     margin-bottom: 12px;
   }
 
-  .site-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .site-card-link {
     gap: 14px;
     padding-inline: 14px;
   }
 
   .site-card-actions {
-    right: 14px;
-    width: 88px;
-  }
-
-  .site-card-copy {
-    padding-right: 94px;
+    min-width: 88px;
   }
 
   .site-card-title {
@@ -2416,6 +2403,10 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   }
 }
 
+@media (max-width: 719px) {
+  .site-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 470px) {
   .color-theme-panel {
     position: fixed;
@@ -2438,7 +2429,6 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   }
 
   .site-grid {
-    grid-template-columns: 1fr;
     gap: 10px;
   }
 
@@ -2449,12 +2439,8 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   }
 
   .site-card-actions {
-    right: 12px;
-    width: 76px;
-  }
-
-  .site-card-copy {
-    padding-right: 84px;
+    min-width: 76px;
+    margin-left: -2px;
   }
 
   .site-icon {
@@ -2494,11 +2480,8 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   }
 
   .site-card-actions {
-    width: 70px;
-  }
-
-  .site-card-copy {
-    padding-right: 78px;
+    min-width: 70px;
+    margin-left: 0;
   }
 
   .site-icon {
@@ -2520,7 +2503,6 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   }
 
   .site-card-action {
-    padding-inline: 7px;
     font-size: 11.5px;
   }
 
@@ -2973,9 +2955,13 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 
 .site-card-action { gap: 4px; cursor: pointer; font-family: inherit; }
 .site-card-action > i { font-size: .82em; flex: none; }
-.site-card-action > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.site-card-action > span { min-width: 0; white-space: normal; }
 @media (max-width: 470px) {
   .site-card-action > i { display: none; }
+  .site-card-action { padding-inline: 7px; }
+  /* Give enlarged labels more room without reducing the text or tap target. */
+  .site-icon { max-width: max(40px, calc(112px - 4em)); }
+  .site-icon i { font-size: min(36px, 9.8vw); }
 }
 .site-card-action.is-disabled { cursor: not-allowed; }
 dialog:not([open]) { display: none; }

@@ -801,6 +801,7 @@
       if (newBadge) titleRow.appendChild(newBadge);
       copy.append(titleRow, description);
       if (meta.childElementCount) copy.appendChild(meta);
+      cardBody.append(iconBox, copy);
       if (hasCardActions) {
         const actions = document.createElement("div");
         actions.className = "site-card-actions";
@@ -863,9 +864,8 @@
           }
           actions.appendChild(actionLink);
         });
-        copy.appendChild(actions);
+        cardBody.appendChild(actions);
       }
-      cardBody.append(iconBox, copy);
       article.appendChild(cardBody);
       return article;
     }
