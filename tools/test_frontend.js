@@ -394,13 +394,13 @@ test("private collection keeps only its managed type filter and App Store region
   assert.match(application, /已购应用/);
   assert.match(application, /fa-layer-group[\s\S]*fa-mobile-alt[\s\S]*fa-globe[\s\S]*fa-archive[\s\S]*fa-tags/);
   assert.match(application, /hiddenNotice\.hidden = isPrivate/);
-  assert.match(application, /privateTypeDefinition\(site\.privateType \|\| "other"\)[\s\S]*privateCollection: isPrivate/);
+  assert.match(application, /privateTypes\.find\(type => type.id === hiddenCategory\(site\)\)[\s\S]*privateCollection: isPrivate/);
   assert.match(application, /const groupPrivateSites = isPrivate && state\.privateType === "all"/);
   assert.match(application, /privateTypes\.filter\(\(type\) => type\.id !== "all"\)[\s\S]*if \(typeSites\.length\) fragment\.appendChild\(createPrivateTypeGroup\(type, typeSites\)\)/);
   assert.match(application, /function createPrivateTypeGroup\(type, sites\)[\s\S]*privateCollection: true,[\s\S]*category: type/);
   assert.match(application, /hiddenSitesRoot\.classList\.toggle\("is-grouped-private", groupPrivateSites\)/);
   assert.match(application, /appStoreRegionNames\[site\.appStoreRegion\] \|\| "地区未设置"/);
-  assert.match(application, /privateTools\.hidden = !isPrivate/);
+  assert.match(application, /privateTools\.hidden = false;[\s\S]*resourceSearch\.parentElement\.hidden = isPrivate/);
   const stylesheet = fs.readFileSync(path.join(repositoryRoot, "assets/css/sakura.css"), "utf8");
   assert.match(stylesheet, /\.private-collection-tools\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
   assert.match(stylesheet, /\.hidden-world-notice\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
@@ -696,7 +696,7 @@ test("search and categories use a compact Telegram-style hierarchy", () => {
   assert.match(application, /const categorySummary = result\?\.closest\("\.category-summary"\);/);
   assert.match(application, /function activeResultTarget\(\)\s*\{[\s\S]*?if \(state\.view === "history" && contentUtilities\) return contentUtilities;[\s\S]*?if \(categorySummary\) return categorySummary;[\s\S]*?if \(accessNotice\) return accessNotice;/s);
   assert.match(application, /const visualGap = 10;[\s\S]*?visibleStickyHeight\(siteHeader\) \+ visibleStickyHeight\(categoryShell\) \+ visualGap;/s);
-  assert.match(application, /createButton\("全部站点",\s*"all",\s*"category",\s*data\.sites\.length\)/);
+  assert.match(application, /createButton\(data\.allCategory\?\.name \|\| "全部站点",\s*"all",\s*"category",\s*data\.sites\.length,/);
   assert.match(application, /createButton\(category\.name,\s*category\.id,\s*"category",\s*count\)/);
   assert.match(application, /countDescription\.className = "sr-only";[\s\S]*countDescription\.textContent = " 个网站";[\s\S]*countLabel\.appendChild\(countDescription\)/);
   assert.doesNotMatch(application, /setAttribute\("aria-label", `\$\{label\}，\$\{count\} 个网站`\)/);

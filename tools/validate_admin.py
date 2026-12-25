@@ -197,7 +197,7 @@ def main() -> int:
             "卡片编辑器内容分区": admin_html.count('class="form-section"') >= 4 and "site-basic-heading" in admin_html,
             "卡片位置标题独立间距": 'class="wide-field radio-field" role="group"' in admin_html and '<fieldset class="wide-field radio-field"' not in admin_html,
             "私人类型编辑与筛选": "data-private-type-field" in admin_html and "data-site-private-type-filter" in admin_html and "privateType" in admin_js,
-            "私人分类栏名称图标管理": 'data-scope="private"' in admin_html and "privateTypeDefinitions()" in admin_js and "/api/admin/private-types/" in admin_js,
+            "私人分类栏名称图标管理": 'data-scope="private"' in admin_html and "privateTypeDefinitions()" in admin_js and "/api/admin/scoped-categories/" in admin_js,
             "私人地区编辑与筛选": all(value in admin_html for value in ("data-private-region-field", "data-site-region-filter")) and "appStoreRegion" in admin_js and all(value not in admin_html for value in ("data-private-status-field", "data-private-verified-field", "data-site-private-status-filter")),
             "短ID优先使用网址域名": "adminCore?.preferredSiteId" in admin_js,
             "访问统计管理页面": "data-analytics-content" in admin_html and "function loadAnalytics(" in admin_js,

@@ -302,6 +302,7 @@
 
   function applyFormDraft(form, values) {
     if (!form || !values || typeof values !== "object") return;
+    if (form === siteForm && values.location) fillTypes(form.elements.privateType, values.location, values.privateType);
     Object.entries(values).forEach(([name, value]) => {
       const fields = Array.from(form.elements).filter((field) => field.name === name);
       fields.forEach((field) => {
@@ -431,7 +432,7 @@
     const headers = { Accept: "application/json", ...(options.headers || {}) };
     if (method !== "GET" && method !== "HEAD" && state.csrf) headers["X-Sakura-CSRF"] = state.csrf;
     const contentMutation = method !== "GET" && method !== "HEAD" && (
-      /^\/api\/admin\/(?:sites|categories|private-types)(?:\/|$)/.test(path)
+      /^\/api\/admin\/(?:sites|categories|private-types|scoped-categories)(?:\/|$)/.test(path)
       || /^\/api\/admin\/hidden-collections\/[a-z0-9-]+$/.test(path)
       || /^\/api\/admin\/versions\/\d+\/restore$/.test(path)
       || new Set(["/api/admin/reorder", "/api/admin/hidden-settings", "/api/admin/announcement", "/api/admin/import"]).has(path)
@@ -609,20 +610,35 @@
   }
 
   function privateTypeDefinitions() {
-    const configured = hiddenCollectionById("private-collection")?.privateTypes;
-    return defaultPrivateTypes.map((fallback) => {
-      const value = Array.isArray(configured) ? configured.find((item) => item?.id === fallback.id) : null;
-      return value?.name && value?.icon ? { id: fallback.id, name: value.name, icon: value.icon } : { ...fallback };
-    });
+    return hiddenCollectionById("private-collection")?.privateTypes || defaultPrivateTypes;
   }
 
-  function privateTypeDefinition(id) {
-    const definitions = privateTypeDefinitions();
-    return definitions.find((item) => item.id === id) || definitions.find((item) => item.id === "other");
+  function categoriesFor(scope) {
+    if (scope === "private-collection") return privateTypeDefinitions();
+    if (scope === "new-world") return hiddenCollectionById(scope)?.resourceTypes || [];
+    return [state.data.allCategory || { id: "all", name: "全部站点", icon: "fa-layer-group" }, ...state.data.categories];
   }
 
-  function privateTypeName(id) {
-    return privateTypeDefinition(id)?.name || "未分类";
+  function siteCategory(site) {
+    return site.category || site.privateType || site.hiddenCategoryId;
+  }
+
+  function siteScope(site) {
+    return site.hiddenCollectionId || "public";
+  }
+
+  function fillTypes(select, scope, selected, filter = false) {
+    const options = categoriesFor(scope).filter(c => filter || c.id !== "all");
+    select.replaceChildren(...options.map(c => new Option(c.id === "all" ? "全部分类" : c.name, c.id)));
+    select.dataset.scope = scope;
+    if (options.some(c => c.id === selected)) select.value = selected;
+    if (!filter) document.querySelector("[data-type-help]").textContent = options.length ? "" : "请先在分类管理中添加分类。";
+  }
+
+  function siteCategoryName(site) {
+    const scope = site.isHidden ? site.hiddenCollectionId || "new-world" : "public";
+    const id = siteCategory(site) || (scope === "new-world" ? "resource" : "other");
+    return categoriesFor(scope).find(c => c.id === id)?.name || "未分类";
   }
 
   function categoryLabel(site) {
@@ -630,8 +646,8 @@
   }
 
   function categoryIcon(site) {
-    if (site.hiddenCollectionId === "private-collection") return privateTypeDefinition(site.privateType || "other")?.icon || "fa-tags";
-    return site.isHidden ? hiddenCollectionById(site.hiddenCollectionId)?.icon || "fa-lock" : categoryById(site.category)?.icon || "fa-link";
+    if (site.isHidden) return categoriesFor(siteScope(site)).find(c => c.id === siteCategory(site))?.icon || "fa-tags";
+    return categoryById(site.category)?.icon || "fa-link";
   }
 
   function renderStats() {
@@ -639,7 +655,7 @@
     const hiddenSites = state.data.sites.filter((site) => site.isHidden);
     document.querySelector("[data-stat-public]").textContent = String(publicSites.length);
     document.querySelector("[data-stat-hidden]").textContent = String(hiddenSites.length);
-    document.querySelector("[data-stat-categories]").textContent = String(state.data.categories.length);
+    document.querySelector("[data-stat-categories]").textContent = String(["public", "new-world", "private-collection"].reduce((sum, scope) => sum + categoriesFor(scope).filter(c => c.id !== "all").length, 0));
     document.querySelector("[data-stat-drafts]").textContent = String(state.data.sites.filter((site) => site.status === "draft").length);
   }
 
@@ -656,20 +672,9 @@
     state.data.hiddenCollections.forEach((collection) => visibilityFilter.appendChild(new Option(`仅${collection.name}`, collection.id)));
     if (Array.from(visibilityFilter.options).some((option) => option.value === currentVisibility)) visibilityFilter.value = currentVisibility;
 
-    const privateDefinitions = privateTypeDefinitions();
     const privateFilter = document.querySelector("[data-site-private-type-filter]");
-    const currentPrivateFilter = privateFilter.value || "all";
-    privateFilter.replaceChildren(...privateDefinitions.map((item) => new Option(item.id === "all" ? "全部私人类型" : item.name, item.id)));
-    if (Array.from(privateFilter.options).some((option) => option.value === currentPrivateFilter)) privateFilter.value = currentPrivateFilter;
-
-    const privateTypeSelect = siteForm.elements.privateType;
-    const currentPrivateType = privateTypeSelect.value;
-    privateTypeSelect.replaceChildren(...privateDefinitions.filter((item) => item.id !== "all").map((item) => {
-      const option = new Option(item.id === "other" ? `${item.name}（旧数据）` : item.name, item.id);
-      option.disabled = item.id === "other";
-      return option;
-    }));
-    if (Array.from(privateTypeSelect.options).some((option) => option.value === currentPrivateType)) privateTypeSelect.value = currentPrivateType;
+    fillTypes(privateFilter, visibilityFilter.value, privateFilter.value, true);
+    fillTypes(siteForm.elements.privateType, siteForm.elements.location.value, siteForm.elements.privateType.value);
     Array.from(siteForm.elements.location).forEach((control) => {
       if (control.value === "public") return;
       const label = control.closest("label")?.querySelector("span");
@@ -691,11 +696,11 @@
     const privateType = document.querySelector("[data-site-private-type-filter]").value;
     const appStoreRegion = document.querySelector("[data-site-region-filter]").value;
     return state.data.sites.filter((site) => {
-      const searchable = [site.id, site.name, site.description, site.url, site.singleLabel, site.urlLabel, site.secondaryUrl, site.secondaryUrlLabel, site.privateType, privateTypeName(site.privateType), site.appStoreRegion, appStoreRegionNames[site.appStoreRegion], ...(site.keywords || [])].join(" ").toLocaleLowerCase("zh-CN");
+      const searchable = [site.id, site.name, site.description, site.url, site.singleLabel, site.urlLabel, site.secondaryUrl, site.secondaryUrlLabel, siteCategory(site), siteCategoryName(site), site.appStoreRegion, appStoreRegionNames[site.appStoreRegion], ...(site.keywords || [])].join(" ").toLocaleLowerCase("zh-CN");
       return (!query || searchable.includes(query))
         && (category === "all" || site.category === category)
         && (visibility === "all" || (visibility === "public" ? !site.isHidden : site.hiddenCollectionId === visibility))
-        && (privateType === "all" || site.privateType === privateType)
+        && (privateType === "all" || siteCategory(site) === privateType)
         && (appStoreRegion === "all" || (appStoreRegion === "unset" ? site.privateType === "app" && !site.appStoreRegion : site.appStoreRegion === appStoreRegion))
         && (status === "all" || site.status === status)
         && (maintenance === "all" || (site.maintenanceStatus || "normal") === maintenance);
@@ -709,11 +714,56 @@
     const region = document.querySelector("[data-site-region-filter]");
     category.disabled = position !== "all" && position !== "public";
     if (category.disabled) category.value = "all";
-    type.hidden = region.hidden = position !== "private-collection";
+    if (type.dataset.scope !== position) fillTypes(type, position, "all", true);
+    type.hidden = !category.disabled;
+    category.hidden = category.disabled;
+    region.hidden = position !== "private-collection";
     if (type.hidden) type.value = "all";
     region.disabled = !["all", "app"].includes(type.value);
     if (region.disabled || region.hidden) region.value = "all";
   }
+
+  const selectResults = document.querySelector("[data-select-results]");
+  const moveTarget = document.querySelector("[data-move-target]");
+  const moveSelected = document.querySelector("[data-move-selected]");
+  function selectedSites() {
+    const ids = new Set(Array.from(document.querySelectorAll("[data-select-site]:checked"), box => box.value));
+    return state.data.sites.filter(site => ids.has(site.id));
+  }
+
+  function updateSelection() {
+    const sites = selectedSites();
+    const total = document.querySelectorAll("[data-select-site]").length;
+    selectResults.disabled = !total;
+    selectResults.checked = total > 0 && sites.length === total;
+    selectResults.indeterminate = sites.length > 0 && sites.length < total;
+    const scopes = new Set(sites.map(siteScope));
+    const options = scopes.size === 1 ? categoriesFor(siteScope(sites[0])).slice(1)
+      .filter(c => sites.some(site => siteCategory(site) !== c.id)) : [];
+    moveTarget.replaceChildren(new Option("选择目标分类", ""), ...options.map(c => new Option(c.name, c.id)));
+    moveTarget.hidden = moveSelected.hidden = !options.length;
+    moveSelected.disabled = true;
+    const help = scopes.size > 1 ? "，请先筛选同一板块" : options.length ? "" : "，暂无其他分类";
+    document.querySelector("[data-selection-summary]").textContent = sites.length ? `已选 ${sites.length} 张${help}` : "";
+  }
+
+  selectResults.addEventListener("change", () => {
+    document.querySelectorAll("[data-select-site]").forEach(box => box.checked = selectResults.checked);
+    updateSelection();
+  });
+  moveTarget.addEventListener("change", () => moveSelected.disabled = !moveTarget.value);
+  moveSelected.addEventListener("click", async () => {
+    const target = moveTarget.value;
+    const sites = selectedSites().filter(site => siteCategory(site) !== target);
+    if (!sites.length || !target) return;
+    const scope = siteScope(sites[0]);
+    if (!(await confirmAction("移动卡片", `确定将 ${sites.length} 张卡片移到「${moveTarget.selectedOptions[0].text}」？`))) return;
+    try {
+      await api("/api/admin/sites/move", { method: "POST", body: { scope, target, ids: sites.map(site => site.id) } });
+      await loadData();
+      showToast(`已移动 ${sites.length} 张卡片。`);
+    } catch (error) { if (!(await handleContentConflict(error))) showToast(error.message, true); }
+  });
 
   function renderSites() {
     syncSiteFilters();
@@ -734,7 +784,13 @@
       iconWrap.appendChild(icon(categoryIcon(site)));
       const copy = createElement("div", "site-cell-copy");
       copy.append(createElement("strong", "", site.name), createElement("span", "", `${site.id} · ${site.copyText ? "复制文本" : site.url}`));
-      siteWrap.append(iconWrap, copy);
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = site.id;
+      checkbox.dataset.selectSite = "";
+      checkbox.setAttribute("aria-label", "选择 " + site.name);
+      checkbox.addEventListener("change", updateSelection);
+      siteWrap.append(checkbox, iconWrap, copy);
       siteCell.appendChild(siteWrap);
 
       const categoryCell = document.createElement("td");
@@ -743,7 +799,7 @@
 
       const typeCell = document.createElement("td");
       typeCell.dataset.label = "类型";
-      const typeLabel = site.hiddenCollectionId === "private-collection" ? `${privateTypeName(site.privateType)} · ${site.urlLabel ? "双按钮" : "单按钮"}` : site.urlLabel ? "双按钮" : "单按钮";
+      const typeLabel = site.isHidden ? `${siteCategoryName(site)} · ${site.urlLabel ? "双按钮" : "单按钮"}` : site.urlLabel ? "双按钮" : "单按钮";
       typeCell.appendChild(createElement("span", "table-badge", typeLabel));
 
       const statusCell = document.createElement("td");
@@ -769,11 +825,12 @@
       row.append(siteCell, categoryCell, typeCell, statusCell, actionCell);
       body.appendChild(row);
     });
+    updateSelection();
   }
 
   const scopeControl = document.querySelector("[data-category-scope]");
   function setCategoryScope(scope) {
-    state.categoryScope = scope === "private" ? "private" : "public";
+    state.categoryScope = ["private", "world"].includes(scope) ? scope : "public";
     renderCategories();
   }
 
@@ -781,46 +838,64 @@
     button.addEventListener("click", () => setCategoryScope(button.dataset.scope));
   });
 
+  function categoryScopeId(scope = state.categoryScope) {
+    return scope === "private" ? "private-collection" : scope === "world" ? "new-world" : "public";
+  }
+
   function editableCategory(id) {
-    return state.categoryScope === "private"
-      ? privateTypeDefinitions().find(item => item.id === id)
-      : categoryById(id);
+    return categoriesFor(categoryScopeId()).find(item => item.id === id);
+  }
+
+  function showCategorySites(scope, id) {
+    document.querySelector("[data-site-search]").value = "";
+    document.querySelectorAll("#site-filters select").forEach(field => field.value = "all");
+    document.querySelector("[data-site-visibility-filter]").value = scope;
+    syncSiteFilters();
+    document.querySelector(scope === "public" ? "[data-site-category-filter]" : "[data-site-private-type-filter]").value = id;
+    renderSites();
+    selectTab("sites");
+    filterToggle.setAttribute("aria-expanded", "true");
   }
 
   function renderCategories() {
-    const isPrivate = state.categoryScope === "private";
-    const types = privateTypeDefinitions();
-    const categories = state.data.categories;
+    const scope = categoryScopeId();
     scopeControl.dataset.categoryScope = state.categoryScope;
     scopeControl.querySelectorAll("button").forEach(button => {
       button.setAttribute("aria-pressed", String(button.dataset.scope === state.categoryScope));
-      button.querySelector("span").textContent = button.dataset.scope === "private" ? types.length : categories.length;
+      button.querySelector("span").textContent = categoriesFor(categoryScopeId(button.dataset.scope)).filter(c => c.id !== "all").length;
     });
-    document.querySelector("[data-add-category]").hidden = isPrivate;
-    document.querySelector("[data-category-help]").textContent = isPrivate
-      ? "可修改名称和图标。分类类型和顺序固定，已有卡片的归属保持不变。"
-      : "分类图标会自动应用到该分类的所有卡片。";
+    document.querySelector("[data-category-help]").textContent = "点击数量查看卡片（含草稿）。前台自动隐藏空分类，删除前请先移走全部卡片。";
     const list = document.querySelector("[data-category-list]");
     list.replaceChildren();
-    const rows = isPrivate ? types : [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
-    rows.forEach((category) => {
+    const rows = categoriesFor(scope);
+    rows.forEach((category, index) => {
       const item = createElement("article", "category-admin-item");
       const iconWrap = createElement("span", "category-admin-icon");
       iconWrap.appendChild(icon(category.icon));
       const copy = createElement("div", "category-admin-copy");
-      const hidden = !isPrivate && !category.isVisible;
-      copy.append(createElement("strong", "", category.name), createElement("span", "", `${category.id} · ${category.icon}${hidden ? " · 已隐藏" : ""}`));
-      const total = state.data.sites.filter(site => isPrivate
-        ? site.hiddenCollectionId === "private-collection" && (category.id === "all" || (site.privateType || "other") === category.id)
-        : !site.isHidden && site.category === category.id).length;
-      const count = createElement("span", "category-count", `${total} 张卡片`);
+      const system = category.id === "all";
+      const hidden = !system && !category.isVisible;
+      copy.append(createElement("strong", "", category.name), createElement("span", "", `${system ? "系统入口" : category.id} · ${category.icon}${hidden ? " · 已隐藏" : ""}`));
+      const total = state.data.sites.filter(site => siteScope(site) === scope && (system || siteCategory(site) === category.id)).length;
+      const count = createElement("button", "category-count", `${total} 张卡片`);
+      count.type = "button";
+      count.title = "在卡片管理中查看";
+      count.addEventListener("click", () => showCategorySites(scope, category.id));
       const actions = createElement("div", "row-actions");
-      if (!isPrivate) actions.append(
-        actionButton("fa-arrow-up", "向前移动", () => moveCategory(category, -1)),
-        actionButton("fa-arrow-down", "向后移动", () => moveCategory(category, 1))
-      );
+      if (!system) {
+        const up = actionButton("fa-arrow-up", "向前移动", () => moveCategory(category, -1));
+        const down = actionButton("fa-arrow-down", "向后移动", () => moveCategory(category, 1));
+        up.disabled = index === 1;
+        down.disabled = index === rows.length - 1;
+        actions.append(up, down);
+      }
       actions.append(actionButton("fa-edit", `编辑分类：${category.name}`, () => openCategoryDialog(category)));
-      if (!isPrivate) actions.append(actionButton("fa-trash-alt", "删除分类", () => deleteCategory(category), true));
+      if (!system) {
+        const remove = actionButton("fa-trash-alt", "删除分类", () => deleteCategory(category), true);
+        remove.disabled = total > 0;
+        if (total) remove.title = "请先移动或删除该分类下的全部卡片";
+        actions.append(remove);
+      }
       item.append(iconWrap, copy, count, actions);
       list.appendChild(item);
     });
@@ -829,6 +904,7 @@
   function auditDescription(log) {
     const actions = { create: "新增", "batch-create": "批量新增", update: "修改", delete: "删除", clear: "清空", import: "导入", restore: "恢复", seed: "初始化" };
     const types = { "private-type": "私人收藏分类", "hidden-collection": "隐藏收藏", "click-analytics": "点击统计", site: "卡片", category: "分类", settings: "设置", announcement: "公告", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
+    if (log.action === "move") return `移动 ${log.details?.count} 张卡片至「${log.details?.name || log.details?.target}」`;
     if (log.action === "reorder") return `调整${types[log.entityType] || "内容"}顺序`;
     const name = log.details?.name ? `“${log.details.name}”` : log.entityId;
     return `${actions[log.action] || log.action}${types[log.entityType] || log.entityType} ${name}`;
@@ -1226,7 +1302,7 @@
       : "尚未记录；系统每天北京时间 11:17 自动执行";
     document.querySelector("[data-system-database]").textContent = `D1 数据库：已连接 · 数据结构 v${system.schemaVersion || "?"}`;
     document.querySelector("[data-system-revision]").textContent = `内容修订：#${formattedNumber(system.contentRevision)}`;
-    document.querySelector("[data-system-capacity]").textContent = `内容容量：${formattedNumber(system.siteCount)} / ${formattedNumber(system.siteLimit)} 张卡片 · ${formattedNumber(system.categoryCount)} / ${formattedNumber(system.categoryLimit)} 个分类`;
+    document.querySelector("[data-system-capacity]").textContent = `内容容量：${formattedNumber(system.siteCount)} / ${formattedNumber(system.siteLimit)} 张卡片 · ${formattedNumber(system.categoryCount)} / ${formattedNumber(system.categoryLimit)} 个公开分类`;
     document.querySelector("[data-system-retention]").textContent = `自动清理：访问 ${formattedNumber(system.analyticsRetentionDays)} 天 · 点击 ${formattedNumber(system.clickAnalyticsRetentionDays)} 天 · 修改记录 ${formattedNumber(system.auditRetentionDays)} 天`;
     document.querySelector("[data-system-maintenance]").textContent = `最近维护：${maintenanceText}`;
   }
@@ -1319,7 +1395,7 @@
     const copy = {
       sites: ["SAKURA 控制台", "内容管理", "管理站点、收藏和草稿，发布后首页自动更新。"],
       analytics: ["匿名访问数据", "访问统计", "查看访问趋势、设备、来源、地区与卡片点击。"],
-      categories: ["分类结构", "分类管理", "管理首页的公开分类和私人收藏的分类栏。"],
+      categories: ["分类结构", "分类管理", "管理公开分类、隐藏资源和私人收藏的分类栏。"],
       settings: ["数据与安全", "设置与备份", "管理临时公告、隐藏收藏入口、数据库备份和部署状态。"],
       history: ["版本与审计", "修改记录", "查看、恢复历史内容版本和最近的后台操作。"]
     }[tabId] || ["SAKURA 控制台", "内容管理", "管理网站内容。"];
@@ -1350,9 +1426,11 @@
     if (idHelp) idHelp.textContent = site && !duplicate ? "卡片 ID 创建后保持不变，不能修改。" : "根据名称或网址自动生成，可在保存前修改。";
     fields.status.value = site?.status || "published";
     fields.maintenanceStatus.value = site?.maintenanceStatus || "normal";
-    fields.location.value = site?.isHidden ? site.hiddenCollectionId || "new-world" : "public";
-    fields.privateType.value = site?.privateType || "app";
-    fields.appStoreRegion.value = site?.appStoreRegion || "";
+    const position = document.querySelector("[data-site-visibility-filter]").value;
+    fields.location.value = site ? siteScope(site) : position === "all" ? "public" : position;
+    const currentType = document.querySelector("[data-site-private-type-filter]").value;
+    fillTypes(fields.privateType, fields.location.value, site ? siteCategory(site) : currentType);
+    fields.appStoreRegion.value = site?.appStoreRegion || site?.archivedRegion || "";
     fields.cardType.value = site?.urlLabel ? "dual" : "single";
     fields.addedAt.value = site?.addedAt || localDateValue();
     if (site) {
@@ -1370,7 +1448,8 @@
       fields.secondaryUrlLabel.value = site.secondaryUrlLabel || "";
       fields.keywords.value = (site.keywords || []).join(", ");
     } else {
-      fields.category.value = state.data.categories[0]?.id || "";
+      const selected = document.querySelector("[data-site-category-filter]").value;
+      fields.category.value = selected === "all" ? state.data.categories[0]?.id || "" : selected;
     }
     updateSiteFormVisibility();
     siteForm.querySelector(".dialog-scroll").scrollTop = 0;
@@ -1402,11 +1481,12 @@
     const privateCollection = fields.location.value === "private-collection";
     document.querySelector("[data-category-field]").hidden = hidden;
     document.querySelector("[data-added-field]").hidden = hidden;
-    document.querySelector("[data-private-type-field]").hidden = !privateCollection;
+    if (fields.privateType.dataset.scope !== fields.location.value) fillTypes(fields.privateType, fields.location.value);
+    document.querySelector("[data-private-type-field]").hidden = !hidden;
     document.querySelector("[data-private-region-field]").hidden = !privateCollection || fields.privateType.value !== "app";
     document.querySelector("[data-dual-fields]").hidden = !dual;
     fields.category.required = !hidden;
-    fields.privateType.required = privateCollection;
+    fields.privateType.required = hidden;
     const configs = buttonConfigs(fields);
     configs.forEach(({ copy, url, text, name, fallback }, i) => {
       const active = !i || dual;
@@ -1420,11 +1500,6 @@
       text.setCustomValidity(active && copy && !text.value.trim() ? "请输入复制内容" : "");
     });
     siteForm.querySelector("[data-copy-warning]").hidden = !configs.some((item, i) => item.copy && (!i || dual));
-    if (!privateCollection) {
-      fields.appStoreRegion.value = "";
-    } else if (fields.privateType.value !== "app") {
-      fields.appStoreRegion.value = "";
-    }
   }
 
   function updateCardPreview() {
@@ -1432,14 +1507,14 @@
     const preview = document.querySelector("[data-card-preview]");
     const hidden = fields.location.value !== "public";
     const hiddenCollection = hidden ? hiddenCollectionById(fields.location.value) : null;
-    const category = hidden ? null : categoryById(fields.category.value);
-    document.querySelector("[data-preview-icon]").className = `fas ${hidden ? hiddenCollection?.icon || "fa-lock" : category?.icon || "fa-link"}`;
+    const category = hidden ? categoriesFor(fields.location.value).find(c => c.id === fields.privateType.value) : categoryById(fields.category.value);
+    document.querySelector("[data-preview-icon]").className = `fas ${category?.icon || "fa-link"}`;
     document.querySelector("[data-preview-name]").textContent = fields.name.value.trim() || "卡片名称";
     document.querySelector("[data-preview-description]").textContent = fields.description.value.trim() || "卡片描述会显示在这里。";
     const privateDetails = fields.location.value === "private-collection"
       ? [fields.privateType.value === "app" ? appStoreRegionNames[fields.appStoreRegion.value] || "地区未设置" : null].filter(Boolean)
       : [];
-    document.querySelector("[data-preview-category]").textContent = hidden ? [hiddenCollection?.name || "隐藏收藏", ...privateDetails].join(" · ") : category?.name || "所属分类";
+    document.querySelector("[data-preview-category]").textContent = hidden ? [hiddenCollection?.name || "隐藏收藏", category?.name, ...privateDetails].join(" · ") : category?.name || "所属分类";
     document.querySelector("[data-description-count]").textContent = String(fields.description.value.length);
     preview?.classList.toggle("is-unavailable", fields.maintenanceStatus.value === "unavailable");
     const actions = document.querySelector("[data-preview-actions]");
@@ -1487,6 +1562,8 @@
       category: hidden ? null : fields.category.value,
       isHidden: hidden,
       hiddenCollectionId: hidden ? fields.location.value : null,
+      hiddenCategoryId: fields.location.value === "new-world" ? fields.privateType.value : null,
+      archivedRegion: fields.location.value === "private-collection" && fields.privateType.value !== "app" ? fields.appStoreRegion.value || null : null,
       privateType: fields.location.value === "private-collection" ? fields.privateType.value : null,
       appStoreRegion: fields.location.value === "private-collection" && fields.privateType.value === "app" ? fields.appStoreRegion.value || null : null,
       url: first.copy ? null : first.url.value,
@@ -1581,8 +1658,11 @@
         if (!String(row.name || "").trim() || !String(row.description || "").trim()) throw new Error(`第 ${number} 条缺少名称或描述。`);
         if (!row.isHidden && !categoryIds.has(row.category)) throw new Error(`第 ${number} 条所属分类不存在。`);
         if (row.isHidden && !hiddenCollectionById(row.hiddenCollectionId || "new-world")) throw new Error(`第 ${number} 条隐藏收藏不存在。`);
-        const privateType = row.hiddenCollectionId === "private-collection" ? row.privateType || "other" : null;
-        if (row.hiddenCollectionId === "private-collection" && !new Set(["app", "website", "resource"]).has(privateType)) throw new Error(`第 ${number} 条新私人卡片必须选择已购应用、私人网站或备用资源。`);
+        if (row.isHidden) {
+          const scope = row.hiddenCollectionId || "new-world";
+          const key = scope === "private-collection" ? row.privateType : row.hiddenCategoryId ?? "resource";
+          if (!categoriesFor(scope).some(c => c.id !== "all" && c.id === key)) throw new Error(`第 ${number} 条所属分类不存在。`);
+        }
         if (row.hiddenCollectionId !== "private-collection" && row.privateType != null) throw new Error(`第 ${number} 条只有私人收藏可设置私人类型。`);
         if (row.hiddenCollectionId !== "private-collection" && row.appStoreRegion != null) throw new Error(`第 ${number} 条只有私人收藏应用可设置 App Store 地区。`);
         if (row.appStoreRegion != null && (row.privateType !== "app" || !new Set(["cn", "us"]).has(row.appStoreRegion))) throw new Error(`第 ${number} 条 App Store 地区不正确。`);
@@ -1629,7 +1709,7 @@
       const copy = createElement("div", "site-cell-copy");
       copy.append(createElement("strong", "", site.name), createElement("span", "", site.id));
       card.appendChild(copy);
-      const privateDetails = site.hiddenCollectionId === "private-collection" ? [privateTypeName(site.privateType), site.privateType === "app" ? appStoreRegionNames[site.appStoreRegion] || "地区未设置" : null].filter(Boolean) : [];
+      const privateDetails = site.isHidden ? [siteCategoryName(site), site.privateType === "app" ? appStoreRegionNames[site.appStoreRegion] || "地区未设置" : null].filter(Boolean) : [];
       const categoryText = site.isHidden ? [hiddenCollectionById(site.hiddenCollectionId || "new-world")?.name || "隐藏收藏", ...privateDetails].join(" · ") : categoryById(site.category)?.name || site.category;
       const category = createElement("td", "", categoryText);
       category.dataset.label = "位置";
@@ -1661,8 +1741,8 @@
   }
 
   function nextCategoryId(base) {
-    const seed = base || "category";
-    const used = new Set(state.data.categories.map((category) => category.id));
+    const seed = (base || "category").slice(0, 55).replace(/-+$/, "") || "category";
+    const used = new Set([...categoriesFor(categoryScopeId()).map(c => c.id), "ppt", "app", "all", ...state.data.sites.map(site => site.id)]);
     let id = seed;
     let suffix = 2;
     while (used.has(id)) { id = `${seed}-${suffix}`; suffix += 1; }
@@ -1679,22 +1759,20 @@
   categoryForm.elements.icon.addEventListener("input", previewCategoryIcon);
 
   function openCategoryDialog(category = null) {
-    const isPrivate = state.categoryScope === "private";
-    if (isPrivate && !category) return;
+    const system = category?.id === "all";
     categoryForm.reset();
     state.editingCategoryId = category?.id || null;
-    document.querySelector("[data-category-dialog-title]").textContent = isPrivate ? "编辑私人收藏分类" : category ? "编辑分类" : "添加分类";
+    document.querySelector("[data-category-dialog-title]").textContent = system ? "编辑全部入口" : category ? "编辑分类" : "添加分类";
     const fields = categoryForm.elements;
-    fields.name.maxLength = isPrivate ? 20 : 30;
-    fields.id.closest("label").hidden = isPrivate;
-    fields.isVisible.closest("label").hidden = isPrivate;
-    fields.isVisible.disabled = isPrivate;
-    fields.id.disabled = Boolean(category);
+    fields.id.closest("label").hidden = system;
+    fields.isVisible.closest("label").hidden = system;
+    fields.isVisible.disabled = system;
+    fields.id.readOnly = true;
     if (category) {
       fields.id.value = category.id;
       fields.name.value = category.name;
       fields.icon.value = category.icon;
-      fields.isVisible.checked = category.isVisible;
+      fields.isVisible.checked = category.isVisible !== false;
     } else {
       fields.icon.value = "fa-link";
       fields.isVisible.checked = true;
@@ -1707,6 +1785,12 @@
     window.setTimeout(() => fields.name.focus(), 0);
   }
 
+  function categoryEndpoint(id) {
+    const scope = categoryScopeId();
+    const base = scope === "public" && id !== "all" ? "/api/admin/categories" : "/api/admin/scoped-categories/" + scope;
+    return id ? base + "/" + encodeURIComponent(id) : base;
+  }
+
   async function saveCategory(event) {
     event.preventDefault();
     const fields = categoryForm.elements;
@@ -1715,17 +1799,11 @@
       name: fields.name.value,
       icon: fields.icon.value,
       isVisible: fields.isVisible.checked,
-      sortOrder: state.editingCategoryId ? categoryById(state.editingCategoryId)?.sortOrder || 0 : 9999
+      sortOrder: state.editingCategoryId ? editableCategory(state.editingCategoryId)?.sortOrder || 0 : 9999
     };
     setFormBusy(categoryForm, true);
     try {
-      if (state.categoryScope === "private") {
-        await api(`/api/admin/private-types/${encodeURIComponent(state.editingCategoryId)}`, {
-          method: "PUT", body: { name: payload.name, icon: payload.icon }
-        });
-      } else {
-        await api(state.editingCategoryId ? `/api/admin/categories/${encodeURIComponent(state.editingCategoryId)}` : "/api/admin/categories", { method: state.editingCategoryId ? "PUT" : "POST", body: payload });
-      }
+      await api(categoryEndpoint(state.editingCategoryId), { method: state.editingCategoryId ? "PUT" : "POST", body: payload });
       setFormBaseline(categoryForm);
       categoryDialog.close();
       await loadData();
@@ -1735,27 +1813,29 @@
   }
 
   async function deleteCategory(category) {
-    const count = state.data.sites.filter((site) => !site.isHidden && site.category === category.id).length;
+    const count = state.data.sites.filter((site) => siteScope(site) === categoryScopeId() && siteCategory(site) === category.id).length;
     if (count) {
       showToast(`“${category.name}”中还有 ${count} 张卡片，请先移动或删除。`, true);
       return;
     }
     if (!(await confirmAction("删除分类", `确定删除空分类“${category.name}”吗？`))) return;
     try {
-      await api(`/api/admin/categories/${encodeURIComponent(category.id)}`, { method: "DELETE" });
+      await api(categoryEndpoint(category.id), { method: "DELETE" });
       await loadData();
       showToast("分类已删除。 ");
     } catch (error) { if (!(await handleContentConflict(error))) showToast(error.message, true); }
   }
 
   async function moveCategory(category, direction) {
-    const categories = [...state.data.categories].sort((left, right) => left.sortOrder - right.sortOrder);
+    const categories = categoriesFor(categoryScopeId()).slice(1);
     const index = categories.findIndex((item) => item.id === category.id);
     const target = index + direction;
     if (index < 0 || target < 0 || target >= categories.length) return;
     [categories[index], categories[target]] = [categories[target], categories[index]];
     try {
-      await api("/api/admin/reorder", { method: "POST", body: { entity: "categories", ids: categories.map((item) => item.id) } });
+      const ids = categories.map(item => item.id);
+      if (state.categoryScope === "public") await api("/api/admin/reorder", { method: "POST", body: { entity: "categories", ids } });
+      else await api(categoryEndpoint(), { method: "PATCH", body: { ids } });
       await loadData();
     } catch (error) { if (!(await handleContentConflict(error))) showToast(error.message, true); }
   }
@@ -1791,7 +1871,6 @@
         eyebrow: form.elements.eyebrow.value,
         passphrase: form.elements.passphrase.value,
         welcome: form.elements.welcome.value,
-        privateTypes: collectionId === "private-collection" ? existing.privateTypes : undefined,
         enabled: form.elements.enabled.checked,
         sortOrder: existing?.sortOrder || 0
       } });
@@ -1864,6 +1943,9 @@
     if (file.size > 1024 * 1024) { showToast("备份文件不能超过 1 MB。", true); return; }
     let backup;
     try { backup = JSON.parse(await file.text()); } catch (_) { showToast("选择的文件不是有效 JSON。", true); return; }
+    try {
+      await api("/api/admin/import/validate", { method: "POST", body: backup });
+    } catch (error) { showToast(error.message, true); return; }
     if (!(await confirmAction("导入备份", "系统会先下载当前数据备份，再替换全部分类、卡片、隐藏收藏设置和备份内的公告。保留当前密码，忽略旧备份中的密码。确定继续吗？"))) return;
     if (!(await exportBackup("导入前的当前数据已自动备份。"))) {
       showToast("当前数据未能备份，已取消导入。", true);
@@ -1966,7 +2048,7 @@
   });
   siteForm?.addEventListener("change", () => { updateSiteFormVisibility(); updateCardPreview(); });
   categoryForm?.elements.name.addEventListener("input", () => {
-    if (state.editingCategoryId || categoryForm.elements.id.value) return;
+    if (state.editingCategoryId) return;
     categoryForm.elements.id.value = nextCategoryId(adminCore?.slugify(categoryForm.elements.name.value) || "");
   });
 

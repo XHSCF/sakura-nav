@@ -56,13 +56,13 @@ test("private collection admin keeps type and region controls without retired me
   assert.match(html, /data-site-region-filter/);
   assert.match(html, /data-panel="categories"[^]*data-category-scope="public"[^]*data-scope="private"[^]*data-category-list/);
   assert.doesNotMatch(html, /data-private-type-settings|privateTypeName_|privateTypeIcon_/);
-  assert.ok(application.includes("/api/admin/private-types/"));
+  assert.ok(application.includes("/api/admin/scoped-categories/"));
   assert.doesNotMatch(html, /data-site-private-status-filter|data-private-status-field|data-private-verified-field|name="privateStatus"|name="lastVerifiedAt"/);
   assert.doesNotMatch(application, /privateStatus|lastVerifiedAt|privateStatusNames/);
   assert.match(css, /\.settings-grid\s*\{[^}]*align-items:\s*start;/s);
   assert.match(css, /\.collection-settings-card\s*\{[^}]*align-self:\s*start;/s);
-  assert.match(css, /category-scope.*private.*translateX\(100%\)/);
-  assert.match(application, /fields\.isVisible\.disabled = isPrivate/);
+  assert.match(css, /category-scope.*private.*translateX\(200%\)/);
+  assert.match(application, /fields\.isVisible\.disabled = system/);
 });
 
 test("admin analytics UI exposes responsive privacy, location and history views", () => {
@@ -137,7 +137,7 @@ test("expired admin sessions preserve non-sensitive unsaved form drafts in the c
   assert.match(application, /response\.status === 401[\s\S]*?captureSessionDraft\(\)[\s\S]*?showLogin\(/);
   assert.match(application, /await loadData\(\);\s*showApp\(\);\s*const restored = restoreSessionDraft\(\);/);
   assert.match(application, /passphraseOmitted[\s\S]*?elements\.passphrase\.value = ""/);
-  assert.match(application, /新私人卡片必须选择已购应用、私人网站或备用资源/);
+  assert.match(application, /categoriesFor\(scope\)\.some[\s\S]*所属分类不存在/);
 });
 
 test("admin API requests time out with clear network recovery messages", () => {

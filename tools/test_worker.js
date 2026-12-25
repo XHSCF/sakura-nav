@@ -102,16 +102,16 @@ test("worker validates public single-button and hidden dual-button cards", async
   assert.equal(hidden.category, null);
   assert.equal(hidden.addedAt, null);
   assert.deepEqual(hidden.keywords, ["隐藏", "下载"]);
-  const privateCard = validateSitePayload({ ...hidden, id: "private-card", hiddenCollectionId: "private-collection", privateType: "app", privateStatus: "unlocked", appStoreRegion: "us", lastVerifiedAt: "2026-08-26" }, categories, new Set(["new-world", "private-collection"]));
+  const privateCard = validateSitePayload({ ...hidden, hiddenCategoryId: null, id: "private-card", hiddenCollectionId: "private-collection", privateType: "app", privateStatus: "unlocked", appStoreRegion: "us", lastVerifiedAt: "2026-08-26" }, categories, new Set(["new-world", "private-collection"]));
   assert.equal(privateCard.privateType, "app");
   assert.equal(privateCard.appStoreRegion, "us");
   assert.equal(privateCard.privateStatus, undefined);
   assert.equal(privateCard.lastVerifiedAt, undefined);
-  assert.equal(validateSitePayload({ ...hidden, id: "private-other", hiddenCollectionId: "private-collection" }, categories, new Set(["new-world", "private-collection"])).privateType, "other");
-  assert.throws(() => validateSitePayload({ ...hidden, id: "new-private-other", hiddenCollectionId: "private-collection" }, categories, new Set(["new-world", "private-collection"]), { allowLegacyPrivateType: false }), /新私人卡片必须选择/);
+  assert.equal(validateSitePayload({ ...hidden, hiddenCategoryId: null, id: "private-other", hiddenCollectionId: "private-collection" }, categories, new Set(["new-world", "private-collection"])).privateType, "other");
+  assert.throws(() => validateSitePayload({ ...hidden, hiddenCategoryId: null, id: "new-private-other", hiddenCollectionId: "private-collection" }, categories, new Set(["new-world", "private-collection"]), { allowLegacyPrivateType: false }), /新私人卡片必须选择/);
   assert.throws(() => validateSitePayload({ ...single, privateType: "website" }, categories), /只有私人收藏/);
-  assert.throws(() => validateSitePayload({ ...hidden, id: "bad-new-world", privateType: "other" }, categories), /只有私人收藏/);
-  assert.throws(() => validateSitePayload({ ...hidden, id: "bad-region", hiddenCollectionId: "private-collection", privateType: "website", appStoreRegion: "cn" }, categories, new Set(["new-world", "private-collection"])), /已购应用/);
+  assert.throws(() => validateSitePayload({ ...hidden, hiddenCategoryId: null, id: "bad-new-world", privateType: "other" }, categories), /只有私人收藏/);
+  assert.throws(() => validateSitePayload({ ...hidden, hiddenCategoryId: null, id: "bad-region", hiddenCollectionId: "private-collection", privateType: "website", appStoreRegion: "cn" }, categories, new Set(["new-world", "private-collection"])), /已购应用/);
 });
 
 test("worker rejects invalid IDs, categories and incomplete dual-button data", async () => {
@@ -299,9 +299,9 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   const initialData = (await dataResponse.json()).data;
   assert.ok(initialData.categories.length > 0);
   assert.ok(initialData.sites.length > 0);
-  assert.equal(initialData.revision, 7);
-  assert.equal(initialData.systemStatus.schemaVersion, 11);
-  assert.equal(initialData.systemStatus.contentRevision, 7);
+  assert.equal(initialData.revision, 8);
+  assert.equal(initialData.systemStatus.schemaVersion, 14);
+  assert.equal(initialData.systemStatus.contentRevision, 8);
   assert.deepEqual(new Set(initialData.hiddenCollections.map((collection) => collection.id)), new Set(["new-world", "private-collection"]));
   assert.ok(initialData.hiddenCollections.every(item => item.enabled && item.hasPassphrase && item.usesDefaultPassphrase));
   assert.deepEqual(initialData.hiddenCollections.find((collection) => collection.id === "private-collection").privateTypes.map(({ id, name, icon }) => ({ id, name, icon })), [
@@ -320,11 +320,11 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   const invalidPrivateTypeCases = [
     {
       body: { ...initialPrivateCollection, privateTypes: initialPrivateCollection.privateTypes.slice(0, -1) },
-      error: /全部固定类型/
+      error: /分类管理/
     },
     {
       body: { ...initialPrivateCollection, privateTypes: initialPrivateCollection.privateTypes.map((item, index) => index === 0 ? { ...item, id: "changed" } : item) },
-      error: /内部类型或顺序不能修改/
+      error: /必须以全部开头/
     },
     {
       body: { ...initialPrivateCollection, privateTypes: initialPrivateCollection.privateTypes.map((item, index) => index === 1 ? { ...item, name: "全部" } : item) },
@@ -601,7 +601,7 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   };
   const rejectedLegacyPrivate = await module.default.fetch(request("/api/admin/sites", {
     method: "POST",
-    body: { ...privateSite, id: "private-legacy-site", name: "错误旧类型卡片", privateType: "other", appStoreRegion: null, url: "https://example.test/private-legacy" },
+    body: { ...privateSite, id: "private-legacy-site", name: "错误旧类型卡片", privateType: null, appStoreRegion: null, url: "https://example.test/private-legacy" },
     cookie,
     csrf: login.csrf,
     revision: enabledRevision
@@ -632,7 +632,7 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   const privateBackup = await module.default.fetch(request("/api/admin/export", { cookie }), env);
   assert.equal(privateBackup.status, 200);
   const privateBackupPayload = await privateBackup.json();
-  assert.equal(privateBackupPayload.version, 6);
+  assert.equal(privateBackupPayload.version, 7);
   assert.doesNotMatch(JSON.stringify(privateBackupPayload), /passphrase|pbkdf2-sha256|MyPrivate收藏/i);
   assert.equal(privateBackupPayload.hiddenCollections.find((collection) => collection.id === "private-collection").privateTypes.find((item) => item.id === "app").name, "我的应用");
   assert.deepEqual(
@@ -673,7 +673,7 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
     assert.deepEqual(await credentials(), before);
   }
   assert.deepEqual(await credentials(), before);
-  for (const version of [5, 6]) {
+  for (const version of [5, 6, 7]) {
     const backup = { ...privateBackupPayload, version };
     if (version === 5) backup.hiddenCollections = backup.hiddenCollections.map(item => ({ ...item, passphrase: "obsolete-" + item.id }));
     const result = await module.default.fetch(request("/api/admin/import", { method: "POST", body: backup, ...auth, revision }), env);
@@ -912,4 +912,82 @@ test("copy and link actions round trip through D1 without a schema change", asyn
   for (const invalid of [{ copyText: " " }, { copyText: "x".repeat(10001) }, { copyText: text, url: "https://example.test/" }, { copyText: text, secondaryCopyText: text }]) {
     assert.throws(() => module.validateSitePayload({ ...sites[0], ...invalid }, new Set(["tools"])));
   }
+});
+
+test("scoped categories preserve membership, isolate unlocks and reject nonempty deletes", async () => {
+  const { default: worker } = await workerPromise;
+  const DB = new TestD1Database();
+  const env = { DB, ADMIN_USERNAME: "demo", ADMIN_PASSWORD: "local-fixture", ADMIN_SESSION_SECRET: "session-secret-for-local-tests-only-000" };
+  const login = await worker.fetch(request("/api/admin/login", {
+    method: "POST", body: { username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD }
+  }), env);
+  const cookie = login.headers.get("Set-Cookie").split(";")[0];
+  const { csrf } = await login.json();
+  const read = async path => (await worker.fetch(request("/api/admin/" + path, { cookie }), env)).json();
+  const data = async () => (await read("data")).data;
+  const initial = await data();
+  let revision = initial.revision;
+  const write = async (path, method, body, expected = 200) => {
+    const res = await worker.fetch(request("/api/admin/" + path, { cookie, csrf, method, body, revision }), env);
+    const result = await res.json();
+    assert.equal(res.status, expected, path + " " + (result.error || ""));
+    if (res.ok && path !== "import/validate") assert.equal(result.revision, ++revision);
+  };
+  const unlock = async passphrase => (await (await worker.fetch(request("/api/public/hidden", {
+    method: "POST", body: { passphrase }
+  }), env)).json()).data;
+  const world = "scoped-categories/new-world";
+  const personal = "scoped-categories/private-collection";
+  const extra = { id: "extra", name: "自定义分类", icon: "fa-link" };
+  const privateTypes = async () => (await data()).hiddenCollections.find(c => c.id === "private-collection").privateTypes;
+  const worldIds = initial.sites.filter(s => s.hiddenCollectionId === "new-world").map(s => s.id);
+  const publicSite = initial.sites.find(s => !s.isHidden);
+  assert.ok(worldIds.length);
+  await write(world, "POST", extra, 201);
+  await write(personal, "POST", extra, 201);
+  await write(personal, "POST", { ...extra, id: "second" }, 400);
+  await write(personal + "/all", "DELETE", undefined, 400);
+  await write(personal + "/resource", "DELETE");
+  await write(personal + "/other", "DELETE");
+  await write(personal, "PATCH", { ids: ["extra", "website", "app"] });
+  assert.deepEqual((await privateTypes()).map(c => c.id), ["all", "extra", "website", "app"]);
+  await write(world + "/resource", "DELETE", undefined, 409);
+  const move = { scope: "new-world", ids: worldIds, target: "extra" };
+  await write("sites/move", "POST", { ...move, ids: [...worldIds, publicSite.id] }, 400);
+  await write("sites/move", "POST", { ...move, target: "all" }, 400);
+  assert.deepEqual((await unlock("123")).resourceTypes.map(c => c.id), ["all", "resource"]);
+  await write("sites/move", "POST", move);
+  await write(world + "/resource", "DELETE");
+  await write(world + "/extra", "PUT", { ...extra, isVisible: false });
+  assert.equal((await unlock("123")).sites.length, 0);
+  await write(world + "/extra", "PUT", { ...extra, name: "新名称", isVisible: true });
+  const unlocked = await unlock("123");
+  assert.equal(unlocked.resourceTypes[1].name, "新名称");
+  assert.deepEqual(unlocked.sites.map(s => s.id), worldIds);
+  assert.equal(unlocked.privateTypes, undefined);
+  assert.equal((await unlock("321")).resourceTypes, undefined);
+  const card = { id: "test-ios", isHidden: true, hiddenCollectionId: "private-collection", privateType: "app",
+    name: "地区测试", description: "测试", url: "https://example.test/test-ios", appStoreRegion: "us", status: "draft" };
+  await write("sites/batch", "POST", { sites: [card, { ...card, id: "test-extra", name: "草稿", url: "https://example.test/draft", privateType: "extra", appStoreRegion: null }] }, 201);
+  await write(personal + "/extra", "DELETE", undefined, 409);
+  await write("sites/move", "POST", { scope: "private-collection", ids: [card.id], target: "extra" });
+  await write("scoped-categories/public/all", "PUT", { name: "所有站点", icon: "fa-star" });
+  const backup = await read("export");
+  await write("import/validate", "POST", backup);
+  await write("import/validate", "POST", { ...backup, sites: [{ ...card, privateType: "removed" }] }, 400);
+  await write("import", "POST", backup);
+  assert.equal((await data()).allCategory.name, "所有站点");
+  assert.deepEqual((await privateTypes()).map(c => c.id), ["all", "extra", "website", "app"]);
+  await write("sites/move", "POST", { scope: "private-collection", ids: [card.id], target: "app" });
+  assert.equal((await data()).sites.find(s => s.id === card.id).appStoreRegion, "us");
+  const pub = await (await worker.fetch(request("/api/public/data"), env)).text();
+  assert.doesNotMatch(pub, /自定义分类|新名称|resourceTypes|privateTypes|test-ios/);
+  const legacy = { ...backup, version: 6, sites: initial.sites.map(({ hiddenCategoryId, ...site }) => site),
+    hiddenCollections: initial.hiddenCollections.map(({ resourceTypes, ...c }) => c) };
+  delete legacy.allCategory;
+  await write("import", "POST", legacy);
+  assert.equal((await unlock("123")).resourceTypes[1].id, "resource");
+  const version = (await read("versions")).data.versions[0];
+  await write("versions/" + version.id + "/restore", "POST", {});
+  assert.equal((await unlock("123")).resourceTypes[1].id, "extra");
 });

@@ -34,6 +34,7 @@
         throw new Error("Navigation API returned incomplete data");
       }
       window.SAKURA_DATA = Object.freeze({
+        allCategory: remote.allCategory,
         categories: remote.categories,
         sites: remote.sites,
         announcement: remote.announcement && typeof remote.announcement.text === "string" ? { text: remote.announcement.text } : null,

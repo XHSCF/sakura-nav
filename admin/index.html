@@ -111,11 +111,17 @@
             <div id="site-filters">
               <select data-site-category-filter aria-label="按分类筛选"><option value="all">全部分类</option></select>
               <select data-site-visibility-filter aria-label="按位置筛选"><option value="all">全部位置</option><option value="public">仅普通分类</option><option value="new-world">仅新世界</option><option value="private-collection">仅私人收藏</option></select>
-              <select data-site-private-type-filter aria-label="按私人类型筛选" hidden><option value="all">全部私人类型</option><option value="app">已购应用</option><option value="website">私人网站</option><option value="resource">备用资源</option><option value="other">未分类（旧数据）</option></select>
+              <select data-site-private-type-filter aria-label="按板块分类筛选" hidden></select>
               <select data-site-region-filter aria-label="按 App Store 地区筛选" hidden><option value="all">全部地区</option><option value="unset">地区未设置</option><option value="cn">国区</option><option value="us">美区</option></select>
               <select data-site-status-filter aria-label="按状态筛选"><option value="all">全部状态</option><option value="published">已发布</option><option value="draft">草稿</option></select>
               <select data-site-maintenance-filter aria-label="按维护状态筛选"><option value="all">全部维护状态</option><option value="normal">正常</option><option value="review">待复查</option><option value="unavailable">临时失效</option></select>
             </div>
+          </div>
+          <div class="move-tools">
+            <label><input type="checkbox" data-select-results> 全选筛选结果</label>
+            <span data-selection-summary aria-live="polite"></span>
+            <select data-move-target aria-label="目标分类" hidden></select>
+            <button class="secondary-button" type="button" data-move-selected hidden>移动卡片</button>
           </div>
           <div class="table-wrap">
             <table class="data-table site-table">
@@ -185,6 +191,7 @@
           <div class="panel-heading">
             <div class="category-scope" role="group" aria-label="分类范围" data-category-scope="public">
               <button type="button" data-scope="public" aria-pressed="true">公开分类 <span></span></button>
+              <button type="button" data-scope="world" aria-pressed="false"><i class="fas fa-door-open" aria-hidden="true"></i>隐藏资源 <span></span></button>
               <button type="button" data-scope="private" aria-pressed="false"><i class="fas fa-lock" aria-hidden="true"></i>私人收藏 <span></span></button>
             </div>
             <button class="primary-button" type="button" data-add-category><i class="fas fa-plus"></i><span>添加分类</span></button>
@@ -300,7 +307,7 @@
             <div class="wide-field radio-field" role="group" aria-labelledby="site-location-label"><span class="field-label" id="site-location-label">卡片位置</span><div class="radio-options"><label><input type="radio" name="location" value="public" checked><span>普通分类</span></label><label><input type="radio" name="location" value="new-world"><span>新世界</span></label><label><input type="radio" name="location" value="private-collection"><span>私人收藏</span></label></div></div>
             <label data-category-field><span>所属分类</span><select name="category" required></select></label>
             <label data-added-field><span>收录日期</span><span class="date-control"><input name="addedAt" type="date"></span></label>
-            <label data-private-type-field hidden><span>私人类型</span><select name="privateType"><option value="app">已购应用</option><option value="website">私人网站</option><option value="resource">备用资源</option><option value="other" disabled>未分类（旧数据）</option></select><small>新卡片请选择三种正式类型之一。</small></label>
+            <label data-private-type-field hidden><span>所属分类</span><select name="privateType"></select><small data-type-help></small></label>
             <label data-private-region-field hidden><span>App Store 地区</span><select name="appStoreRegion"><option value="">地区未设置</option><option value="cn">国区</option><option value="us">美区</option></select><small>只在“已购应用”卡片上显示。</small></label>
             <label><span>发布状态</span><select name="status"><option value="published">立即发布</option><option value="draft">暂时下架（保存为草稿）</option></select><small>草稿仍保存在数据库中，可随时重新发布。</small></label>
             <label><span>维护状态</span><select name="maintenanceStatus"><option value="normal">正常</option><option value="review">待复查（前台提示）</option><option value="unavailable">临时失效（前台禁用按钮）</option></select><small>不会因一次联网失败自动改变。</small></label>
@@ -375,7 +382,7 @@
       <header class="dialog-header"><div><span class="eyebrow">分类编辑器</span><h2 data-category-dialog-title>添加分类</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll form-grid">
         <label><span>分类名称</span><input name="name" maxlength="30" required></label>
-        <label><span>分类 ID</span><input name="id" maxlength="64" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required><small>只使用英文小写字母、数字和连字符。</small></label>
+        <label><span>分类 ID</span><input name="id" maxlength="64" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required><small>自动生成，创建后保持不变。</small></label>
         <label><span>分类图标</span><span class="icon-input"><input name="icon" maxlength="64" placeholder="fa-link" required><span data-icon-preview aria-hidden="true"></span></span><small>填写 Font Awesome 图标类名，例如 fa-link。</small></label>
         <label class="switch-control form-switch"><input type="checkbox" name="isVisible" checked><span>在前台分类栏显示</span></label>
       </div>

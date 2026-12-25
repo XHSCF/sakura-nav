@@ -318,10 +318,13 @@
     const hiddenEmptyTitle = document.querySelector("[data-hidden-section-empty-title]");
     const hiddenEmptyMessage = document.querySelector("[data-hidden-section-empty-message]");
     const hiddenNotice = document.querySelector("[data-hidden-section-notice]");
+    const resourceSearch = document.querySelector("[data-resource-search]");
     const privateTools = document.querySelector("[data-private-collection-tools]");
     const privateTypeFilter = document.querySelector("[data-private-type-filter]");
     const privateResultSummary = document.querySelector("[data-private-result-summary]");
-    const categoryMap = new Map(data.categories.map((category) => [category.id, category]));
+    const usedCategories = new Set(data.sites.map(site => site.category));
+    const visibleCategories = data.categories.filter(category => usedCategories.has(category.id));
+    const categoryMap = new Map(visibleCategories.map((category) => [category.id, category]));
     const categoryAliases = new Map([["ppt", "software"]]);
     const siteMap = new Map(data.sites.map((site) => [site.id, site]));
     const validIds = new Set(siteMap.keys());
@@ -506,16 +509,15 @@
     }
 
     function privateTypeDefinitions() {
-      const configured = Array.isArray(hiddenConfig?.privateTypes) ? hiddenConfig.privateTypes : [];
-      return defaultPrivateTypes.map((fallback) => {
-        const value = configured.find((item) => item?.id === fallback.id);
-        return value?.name && value?.icon ? { id: fallback.id, name: value.name, icon: value.icon } : { ...fallback };
-      });
+      const world = hiddenConfig?.id === "new-world";
+      const configured = world ? hiddenConfig.resourceTypes : hiddenConfig?.privateTypes;
+      const fallback = world ? [defaultPrivateTypes[0], { id: "resource", name: "资源", icon: "fa-folder-open" }] : defaultPrivateTypes;
+      const used = new Set((hiddenConfig?.sites || []).map(hiddenCategory));
+      return (configured || fallback).filter(item => item.id === "all" || used.has(item.id));
     }
 
-    function privateTypeDefinition(id) {
-      const definitions = privateTypeDefinitions();
-      return definitions.find((item) => item.id === id) || definitions.find((item) => item.id === "other");
+    function hiddenCategory(site) {
+      return hiddenConfig?.id === "new-world" ? site.hiddenCategoryId || "resource" : site.privateType || "other";
     }
 
     function trackVisit(siteId) {
@@ -1025,7 +1027,7 @@
           count.textContent = sites.length;
           result.replaceChildren("找到 ", count, ` / ${data.sites.length} 个站点 · 涉及 ${matchedCategories} 个板块`);
         } else {
-          result.textContent = `${data.sites.length} 个站点 · ${data.categories.length} 个分类`;
+          result.textContent = `${data.sites.length} 个站点 · ${visibleCategories.length} 个分类`;
         }
       }
     }
@@ -1036,17 +1038,23 @@
       const allSites = Array.isArray(hiddenConfig.sites) ? hiddenConfig.sites : [];
       const isPrivate = hiddenConfig.id === "private-collection";
       const privateTypes = privateTypeDefinitions();
-      const sites = allSites.filter((site) => !isPrivate || state.privateType === "all" || (site.privateType || "other") === state.privateType);
+      if (!privateTypes.some(type => type.id === state.privateType)) state.privateType = "all";
+      const terms = isPrivate ? [] : core.queryTerms(resourceSearch.value);
+      const sites = allSites.filter(site => {
+        const id = hiddenCategory(site);
+        if (state.privateType !== "all" && id !== state.privateType) return false;
+        return !terms.length || core.siteMatchesTerms(site, privateTypes.find(c => c.id === id)?.name || "", terms);
+      });
       const groupPrivateSites = isPrivate && state.privateType === "all";
       const fragment = document.createDocumentFragment();
       if (groupPrivateSites) {
         privateTypes.filter((type) => type.id !== "all").forEach((type) => {
-          const typeSites = allSites.filter((site) => (site.privateType || "other") === type.id);
+          const typeSites = allSites.filter((site) => hiddenCategory(site) === type.id);
           if (typeSites.length) fragment.appendChild(createPrivateTypeGroup(type, typeSites));
         });
       } else {
         sites.forEach((site, index) => {
-          const category = isPrivate ? privateTypeDefinition(site.privateType || "other") : hiddenConfig;
+          const category = privateTypes.find(type => type.id === hiddenCategory(site)) || hiddenConfig;
           fragment.appendChild(createSiteCard(site, { hidden: true, privateCollection: isPrivate, category, revealIndex: index }));
         });
       }
@@ -1061,19 +1069,20 @@
       if (hiddenEyebrow) hiddenEyebrow.textContent = hiddenConfig.eyebrow || "SECRET COLLECTION";
       if (hiddenExitLabel) hiddenExitLabel.textContent = `退出${hiddenConfig.name}`;
       if (hiddenNotice) hiddenNotice.hidden = isPrivate;
-      const emptyType = isPrivate && allSites.length > 0;
+      const emptyType = allSites.length > 0;
       if (hiddenEmptyTitle) hiddenEmptyTitle.textContent = emptyType
-        ? "该分类暂时没有收藏"
+        ? "没有匹配的卡片"
         : isPrivate ? "暂时还没有个人收藏" : "暂时还没有隐藏资源";
       if (hiddenEmptyMessage) hiddenEmptyMessage.textContent = emptyType
-        ? "添加收藏后会在这里显示。"
+        ? "请尝试其他关键词或分类。"
         : isPrivate ? "添加的收藏会在这里显示。" : "添加的资源会在这里显示。";
       if (privateTools) {
-        privateTools.hidden = !isPrivate;
-        privateTools.setAttribute("aria-hidden", String(!isPrivate));
+        privateTools.hidden = false;
+        privateTools.setAttribute("aria-hidden", "false");
+        resourceSearch.parentElement.hidden = isPrivate;
       }
-      if (isPrivate && privateTypeFilter) {
-        const typeCounts = privateTypes.map((type) => type.id === "all" ? allSites.length : allSites.filter((site) => (site.privateType || "other") === type.id).length);
+      if (privateTypeFilter) {
+        const typeCounts = privateTypes.map((type) => type.id === "all" ? allSites.length : allSites.filter((site) => hiddenCategory(site) === type.id).length);
         const filterSignature = JSON.stringify(privateTypes.map((type, index) => [type.id, type.name, type.icon, typeCounts[index]]));
         const shouldRebuildFilter = privateTypeFilter.dataset.privateTypeSignature !== filterSignature;
         if (shouldRebuildFilter) {
@@ -1089,7 +1098,7 @@
         }
         updatePressed(privateTypeFilter, "privateType", state.privateType, animatePrivateType && !shouldRebuildFilter);
       }
-      if (privateResultSummary) privateResultSummary.textContent = isPrivate ? `显示 ${sites.length} / ${allSites.length} 项` : "";
+      if (privateResultSummary) privateResultSummary.textContent = `显示 ${sites.length} / ${allSites.length} 项`;
       if (hiddenTitleIcon) hiddenTitleIcon.className = `fas ${hiddenConfig.icon || "fa-door-open"}`;
     }
 
@@ -1271,6 +1280,10 @@
       });
     }
 
+    resourceSearch?.addEventListener("input", () => {
+      if (state.hidden && hiddenConfig?.id === "new-world") renderHiddenSection();
+    });
+
     privateTypeFilter?.addEventListener("click", (event) => {
       const button = event.target.closest("[data-private-type]");
       if (!button) return;
@@ -1353,6 +1366,7 @@
       if (hiddenPanel) hiddenPanel.hidden = true;
       hiddenSitesRoot?.replaceChildren();
       hiddenConfig = null;
+      if (resourceSearch) resourceSearch.value = "";
       hiddenSitesRoot?.classList.remove("is-grouped-private");
       for (const node of [hiddenName, hiddenWelcome, hiddenEyebrow, hiddenCount, hiddenExitLabel,
         hiddenEmptyTitle, hiddenEmptyMessage, privateResultSummary]) {
@@ -1432,8 +1446,8 @@
     }
 
     if (categoryBar) {
-      categoryBar.appendChild(createButton("全部站点", "all", "category", data.sites.length));
-      data.categories.forEach((category) => {
+      categoryBar.appendChild(createButton(data.allCategory?.name || "全部站点", "all", "category", data.sites.length, data.allCategory?.icon !== "fa-layer-group" ? data.allCategory?.icon : undefined));
+      visibleCategories.forEach((category) => {
         const count = data.sites.filter((site) => site.category === category.id).length;
         categoryBar.appendChild(createButton(category.name, category.id, "category", count));
       });
@@ -1586,7 +1600,8 @@
         if (entryDialog.open || document.querySelector(".manual-copy[open]")) return;
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
           event.preventDefault();
-          if (state.hidden) hiddenExit?.focus();
+          if (state.hidden && hiddenConfig?.id === "new-world") resourceSearch.focus();
+          else if (state.hidden) hiddenExit?.focus();
           else {
             search.focus();
             search.select();
@@ -1594,7 +1609,10 @@
         }
         if (event.key === "Escape" && state.hidden) {
           event.preventDefault();
-          exitHiddenSection();
+          if (document.activeElement === resourceSearch && resourceSearch.value) {
+            resourceSearch.value = "";
+            renderHiddenSection();
+          } else exitHiddenSection();
         } else if (event.key === "Escape" && (document.activeElement === search || search.value)) {
           search.value = "";
           state.terms = [];

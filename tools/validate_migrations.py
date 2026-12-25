@@ -101,7 +101,19 @@ def main() -> int:
                     "'https://example.test/private-existing', '[]', 0, 'published')"
                 )
                 production.commit()
+            if migration.name == "0014_collection_categories.sql":
+                production.execute("UPDATE sites SET app_store_region='us' WHERE id='existing-private-card'")
+                production.execute("UPDATE hidden_collections SET private_type_config_json=replace(private_type_config_json,'已购应用','自定义应用') WHERE id='private-collection'")
+                before = production.execute("SELECT id, passphrase, enabled FROM hidden_collections ORDER BY id").fetchall()
+                cards = production.execute("SELECT id, sort_order, primary_url FROM sites ORDER BY id").fetchall()
+                production.commit()
             apply(production, migration)
+        if before != production.execute("SELECT id, passphrase, enabled FROM hidden_collections ORDER BY id").fetchall():
+            errors.append("分类迁移改变了现有入口配置")
+        if cards != production.execute("SELECT id, sort_order, primary_url FROM sites ORDER BY id").fetchall():
+            errors.append("分类迁移改变了卡片或排序")
+        if production.execute("SELECT COUNT(*) FROM sites WHERE hidden_collection_id='new-world' AND hidden_category_id IS NOT 'resource'").fetchone()[0]:
+            errors.append("旧隐藏资源未正确归入资源分类")
         custom = production.execute(
             "SELECT name, primary_url FROM sites WHERE id='custom-production-card'"
         ).fetchone()
@@ -121,7 +133,7 @@ def main() -> int:
             "announcement_enabled": "0",
             "audit_retention_days": "180",
             "click_analytics_enabled": "1",
-            "content_revision": "6",
+            "content_revision": "7",
         }:
             errors.append("第五轮 migration 缺少内容版本、公告或点击统计设置")
         site_columns = {row[1] for row in production.execute("PRAGMA table_info(sites)")}
@@ -144,12 +156,14 @@ def main() -> int:
                 ).fetchone()[0])
             except (TypeError, json.JSONDecodeError):
                 private_display = []
+            if not any(item.get("name") == "自定义应用" for item in private_display):
+                errors.append("分类迁移覆盖了自定义分类名称")
             if [item.get("id") for item in private_display] != ["all", "app", "website", "resource", "other"]:
                 errors.append("私人收藏显示配置缺少固定类型或顺序不正确")
         preserved_private = production.execute(
-            "SELECT private_type, private_status, app_store_region, last_verified_at FROM sites WHERE id='existing-private-card'"
+            "SELECT hidden_category_id, private_status, app_store_region, last_verified_at FROM sites WHERE id='existing-private-card'"
         ).fetchone()
-        if preserved_private != ("app", None, None, None):
+        if preserved_private != ("app", None, "us", None):
             errors.append("私人收藏元数据 migration 改写或猜测了现有卡片字段")
         required_tables = {"content_versions", "site_click_daily", "site_click_minute", "site_click_guard", "hidden_collections"}
         actual_tables = {row[0] for row in production.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -160,7 +174,7 @@ def main() -> int:
         production.execute(
             "INSERT OR REPLACE INTO content_revision_guard(id, valid) VALUES "
             "(1, COALESCE((SELECT CASE WHEN CAST(value AS INTEGER)=? THEN 1 ELSE 0 END FROM settings WHERE key='content_revision'), 0))",
-            (6,),
+            (7,),
         )
         production.execute("UPDATE sites SET description='版本 1' WHERE id='custom-production-card'")
         production.execute(

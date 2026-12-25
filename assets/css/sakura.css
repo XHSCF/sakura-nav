@@ -1197,6 +1197,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   max-width: 1040px;
   margin: 0 auto 18px;
 }
+[data-resource-search-box][hidden] { display: none; }
 .private-collection-tools[hidden] { display: none !important; }
 
 .hidden-world-notice[hidden] { display: none !important; }
