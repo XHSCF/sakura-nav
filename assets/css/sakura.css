@@ -915,7 +915,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   position: relative;
   isolation: isolate;
   --track-height: 42px;
-  --track-edge: 6px;
+  --track-edge: 3px;
   --hit-extension: 0px;
   width: 100%;
   min-width: 0;
@@ -2129,7 +2129,6 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 
   .category-track {
     --track-height: 36px;
-    --track-edge: 5px;
   }
 
   .icon-button {
@@ -2416,7 +2415,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 
 @media (min-width: 768px) and (max-width: 1199px) {
   .search-input { height: 50px; }
-  .category-track { --track-height: 38px; --track-edge: 6px; }
+  .category-track { --track-height: 38px; }
 }
 
 @media (max-width: 719px) {
@@ -2545,7 +2544,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
 /* Telegram-style category control: one softly tinted indicator slides beneath stable labels. */
 .indicator-viewport {
   position: absolute;
-  inset: 2px;
+  inset: calc(var(--track-edge) - 1px);
   border-radius: inherit;
   overflow: hidden;
   pointer-events: none;
