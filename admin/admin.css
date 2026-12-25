@@ -1003,7 +1003,21 @@ body {
 .radio-options label span { flex: 1; text-align: center; padding: 9px 3px; border-radius: 10px; color: var(--muted); overflow-wrap: anywhere; transition: background .18s, color .18s; }
 .radio-options input:checked + span { color: var(--primary-strong); background: var(--surface); box-shadow: 0 1px 5px #14193217; }
 .radio-options input:focus-visible + span { outline: 2px solid var(--primary); }
-.icon-input { position: relative; }
+.category-icon-field, .icon-search { display: grid; min-width: 0; gap: 8px; }
+.category-icon-field label { font-size: 13px; font-weight: 640; }
+.icon-field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.icon-field-row .primary-button { padding-inline: 12px; }
+.icon-input { position: relative; min-width: 0; }
+[data-icon-dialog] .dialog-card { height: min(620px, calc(100vh - 32px)); height: min(620px, calc(100dvh - 32px)); gap: 0; }
+[data-icon-dialog] .dialog-header h2 { margin: 0; font-size: 18px; }
+.icon-search { padding: 14px 18px 8px; }
+.icon-grid.dialog-scroll { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); align-content: start; gap: 8px; padding: 6px 18px 18px; }
+.icon-choice { display: grid; justify-items: center; align-content: center; gap: 8px; min-width: 0; padding: 12px 4px; border: 1px solid transparent; border-radius: 13px; color: var(--text); background: var(--surface-soft); font-size: 20px; }
+.icon-choice span { max-width: 100%; font-size: 11px; line-height: 1.2; overflow-wrap: anywhere; color: var(--muted); }
+@media (hover: hover) { .icon-choice:hover { color: var(--primary-strong); border-color: var(--primary); } }
+.icon-choice:is(:focus-visible,[aria-pressed=true]) { color: var(--primary-strong); background: var(--primary-soft); border-color: var(--primary); }
+.icon-choice[aria-pressed=true] span { color: inherit; }
+.icon-grid .secondary-button { grid-column: 1 / -1; }
 .icon-input input { padding-right: 50px; }
 [data-icon-preview] { position: absolute; inset: 0 0 0 auto; width: 46px; display: grid; place-items: center; color: var(--primary-strong); font-size: 20px; }
 .dialog-header, .dialog-footer { background: color-mix(in srgb,var(--surface) 70%,var(--surface-solid)); }

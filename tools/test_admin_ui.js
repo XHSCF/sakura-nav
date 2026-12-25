@@ -8,6 +8,17 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const adminCore = require(path.join(root, "admin", "admin-core.js"));
 
+test("category picker lists exactly the installed Font Awesome Solid classes", () => {
+  const read = file => fs.readFileSync(path.join(root, file), "utf8");
+  const font = read("assets/fontawesome-5.15.4/webfonts/fa-solid-900.svg");
+  const css = read("assets/fontawesome-5.15.4/css/all.min.css");
+  const glyphs = new Set(Array.from(font.matchAll(/unicode="&#x([0-9a-f]+);"/g), m => m[1]));
+  const expected = Array.from(css.matchAll(/\.fa-([a-z0-9-]+):before\{content:"\\([0-9a-f]+)"\}/g))
+    .filter(match => glyphs.has(match[2])).map(match => match[1]);
+  assert.ok(expected.includes("film") && !expected.includes("github"));
+  assert.deepEqual(JSON.parse(read("admin/solid-icons.json")), expected);
+});
+
 test("admin navigation and compact controls have unique targets", () => {
   const html = fs.readFileSync(path.join(root, "admin", "index.html"), "utf8");
   const values = attr => Array.from(html.matchAll(new RegExp('\\s' + attr + '="([^"]+)"', 'g')), match => match[1]);

@@ -383,11 +383,32 @@
       <div class="dialog-scroll form-grid">
         <label><span>分类名称</span><input name="name" maxlength="30" required></label>
         <label><span>分类 ID</span><input name="id" maxlength="64" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required><small>自动生成，创建后保持不变。</small></label>
-        <label><span>分类图标</span><span class="icon-input"><input name="icon" maxlength="64" placeholder="fa-link" required><span data-icon-preview aria-hidden="true"></span></span><small>填写 Font Awesome 图标类名，例如 fa-link。</small></label>
+        <div class="category-icon-field">
+          <label for="category-icon">分类图标</label>
+          <div class="icon-field-row">
+            <span class="icon-input"><input id="category-icon" name="icon" maxlength="64" placeholder="fa-link" required><span data-icon-preview aria-hidden="true"></span></span>
+            <button type="button" class="primary-button" data-open-icons aria-haspopup="dialog"><i class="fas fa-th" aria-hidden="true"></i>选择图标</button>
+          </div>
+          <small>可直接点选，也可输入图标代码，如 fa-link。</small>
+        </div>
         <label class="switch-control form-switch"><input type="checkbox" name="isVisible" checked><span>在前台分类栏显示</span></label>
       </div>
       <footer class="dialog-footer"><span class="unsaved-indicator" data-unsaved-indicator hidden>尚未保存</span><button class="secondary-button" type="button" data-close-dialog>取消</button><button class="primary-button" type="submit"><i class="fas fa-save"></i><span>保存分类</span></button></footer>
     </form>
+  </dialog>
+
+  <dialog class="admin-dialog" data-icon-dialog aria-labelledby="icon-title">
+    <div class="dialog-card small-dialog admin-form">
+      <header class="dialog-header">
+        <h2 id="icon-title">选择分类图标</h2>
+        <button class="icon-close" type="button" data-close-icons aria-label="关闭图标库" autofocus><i class="fas fa-times" aria-hidden="true"></i></button>
+      </header>
+      <div class="icon-search">
+        <input type="text" inputmode="search" data-icon-search aria-label="搜索图标" placeholder="搜索图标，如 电影、下载、game" autocomplete="off">
+        <small data-icon-count role="status"></small>
+      </div>
+      <div class="dialog-scroll icon-grid" data-icon-grid></div>
+    </div>
   </dialog>
 
   <dialog class="confirm-dialog" data-confirm-dialog>

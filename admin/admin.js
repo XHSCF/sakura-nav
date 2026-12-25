@@ -1749,6 +1749,87 @@
     return id;
   }
 
+  const iconDialog = document.querySelector("[data-icon-dialog]");
+  const iconGrid = iconDialog.querySelector("[data-icon-grid]");
+  const iconSearch = iconDialog.querySelector("[data-icon-search]");
+  const iconCount = iconDialog.querySelector("[data-icon-count]");
+  const iconKeywords = {
+    link: "链接网址导航", globe: "网站论坛网络地球", film: "电影影视视频", "play-circle": "播放动漫番剧影视",
+    "cloud-download-alt": "云下载资源网盘", "folder-open": "文件夹资源", "mobile-alt": "手机苹果应用ios", robot: "安卓机器人android",
+    desktop: "电脑桌面软件pc", tools: "工具维修", gamepad: "游戏手柄", star: "星星收藏",
+    heart: "喜欢爱心收藏", lock: "私人密码锁", archive: "备用资源归档", tags: "标签分类",
+    "layer-group": "全部分类图层", "door-open": "入口隐藏空间", book: "图书阅读小说", music: "音乐歌曲",
+    image: "图片照片壁纸", code: "代码编程开发", comments: "聊天社区论坛", "shopping-cart": "购物商城",
+    download: "下载资源", cloud: "云网盘", video: "视频影视录像", "headphones": "耳机音乐",
+    "map-marker-alt": "地图定位", shield: "盾牌安全", "shield-alt": "盾牌安全", key: "密码钥匙",
+    home: "主页首页房子", bookmark: "书签收藏", search: "搜索放大镜", palette: "调色板主题设计",
+    camera: "相机摄影", "graduation-cap": "教育学习", newspaper: "新闻资讯", "file-pdf": "文件文档",
+    "paper-plane": "飞机消息电报", envelope: "邮件信箱", "user-friends": "用户好友", "box-open": "开箱资源"
+  };
+  let iconNames;
+  function renderIconChoices(limit = 60) {
+    if (!iconNames) return;
+    const query = iconSearch.value.trim().toLowerCase().replace(/^fa-/, "");
+    const selected = categoryForm.elements.icon.value.trim();
+    const matches = iconNames.filter(name => name.includes(query) || iconKeywords[name]?.includes(query));
+    const first = query || selected.slice(3);
+    if (matches.includes(first)) matches.unshift(...matches.splice(matches.indexOf(first), 1));
+    iconCount.textContent = query ? (matches.length ? "找到 " + matches.length + " 个图标" : "没有匹配的图标，试试英文名称或其他关键词。") : "常用优先 · 共 " + matches.length + " 个图标";
+    const nodes = matches.slice(0, limit).map(name => {
+      const code = "fa-" + name;
+      const button = createElement("button", "icon-choice");
+      button.type = "button";
+      button.title = code;
+      button.setAttribute("aria-label", code);
+      button.setAttribute("aria-pressed", String(code === selected));
+      button.append(icon(code), createElement("span", "", name));
+      button.addEventListener("click", () => {
+        categoryForm.elements.icon.value = code;
+        categoryForm.elements.icon.dispatchEvent(new Event("input", { bubbles: true }));
+        iconDialog.close();
+      });
+      return button;
+    });
+    if (matches.length > limit) {
+      const more = createElement("button", "secondary-button", "显示更多");
+      more.type = "button";
+      more.addEventListener("click", () => {
+        renderIconChoices(limit + 60);
+        iconGrid.children[limit].focus();
+      });
+      nodes.push(more);
+    }
+    iconGrid.replaceChildren(...nodes);
+  }
+  iconSearch.addEventListener("input", () => {
+    renderIconChoices();
+    iconGrid.scrollTop = 0;
+  });
+  categoryForm.querySelector("[data-open-icons]").addEventListener("click", async () => {
+    iconSearch.value = "";
+    iconDialog.showModal();
+    iconGrid.scrollTop = 0;
+    if (!iconNames) {
+      iconCount.textContent = "正在加载图标…";
+      try {
+        const response = await fetch("./solid-icons.json");
+        if (!response.ok) throw new Error();
+        const names = await response.json();
+        const common = Object.keys(iconKeywords).filter(name => names.includes(name));
+        iconNames = [...new Set([...common, ...names])];
+      } catch {
+        iconCount.textContent = "图标库加载失败，请关闭后重试，或手动输入代码。";
+        return;
+      }
+    }
+    renderIconChoices();
+  });
+  iconDialog.querySelector("[data-close-icons]").addEventListener("click", () => iconDialog.close());
+  iconDialog.addEventListener("click", event => {
+    if (event.target === iconDialog) iconDialog.close();
+  });
+  categoryDialog.addEventListener("close", () => iconDialog.close());
+
   function previewCategoryIcon() {
     const value = categoryForm.elements.icon.value.trim();
     const preview = categoryForm.querySelector("[data-icon-preview]");
