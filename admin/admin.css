@@ -807,6 +807,22 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .move-tools { margin: 12px 0; color: var(--muted); font-size: 13px; }
 .move-tools select { width: auto; max-width: 100%; }
 .move-tools input, .site-cell input { flex: none; width: 17px; height: 17px; accent-color: var(--primary); cursor: pointer; }
+
+/* Avoid the solid black native checkbox fill on dark touch screens.
+   Keep native checkmarks, mixed state and high-contrast rendering. */
+@media (pointer: coarse) and (forced-colors: none) {
+  :root[data-theme="dark"] :is([data-select-site], [data-select-results]):not(:checked):not(:indeterminate) {
+    -webkit-appearance: none;
+    appearance: none;
+    background: rgba(255, 255, 255, .06);
+    border: 1.5px solid var(--muted);
+    border-radius: 5px;
+  }
+  :root[data-theme="dark"] [data-select-site]:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+  }
+}
 button.category-count { border: 0; background: transparent; color: var(--primary-strong); padding: 6px 0; }
 button.category-count:hover { text-decoration: underline; }
 .category-admin-item button:disabled { opacity: .4; cursor: not-allowed; }
