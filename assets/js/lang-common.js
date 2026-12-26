@@ -1,5 +1,5 @@
 // Simplified Chinese source → [Traditional Chinese, English]
-window.SakuraLanguage.add({
+window.SakuraLanguage?.add({
   "SAKURA导航": ["SAKURA導航", "SAKURA"],
   "首页": ["首頁", "Home"],
   "最近访问": ["最近瀏覽", "Recent"],

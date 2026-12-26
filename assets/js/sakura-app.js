@@ -827,7 +827,8 @@
           const actionLink = document.createElement(site.maintenanceStatus === "unavailable" ? "span" : action.copyText ? "button" : "a");
           actionLink.className = "site-card-action";
           const label = document.createElement("span");
-          const custom = index ? site.secondaryUrlLabel : site.urlLabel || site.singleLabel;
+          const automatic = site.autoLabels === "both" || site.autoLabels === (index ? "secondary" : "primary");
+          const custom = !automatic && (index ? site.secondaryUrlLabel : site.urlLabel || site.singleLabel);
           const actionText = () => custom ? action.label : t(action.label);
           bind(label, actionText);
           const icon = document.createElement("i");

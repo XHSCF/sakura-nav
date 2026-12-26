@@ -483,6 +483,7 @@ export function validateSitePayload(payload, categoryIds = new Set(), hiddenColl
   if ((hiddenCollectionId !== "private-collection" || privateType !== "app") && payload?.appStoreRegion != null) throw new ApiError("只有私人收藏中的已购应用可以设置 App Store 地区。");
   const copyText = copyValue(payload?.copyText, payload?.url);
   const secondaryCopyText = copyValue(payload?.secondaryCopyText, payload?.secondaryUrl);
+  const autoLabels = payload?.autoLabels;
   const singleLabel = optionalString(payload?.singleLabel, 20);
   const urlLabel = optionalString(payload?.urlLabel, 20);
   if (singleLabel && urlLabel) throw new ApiError("单按钮不能同时设置双按钮名称。");
@@ -492,6 +493,17 @@ export function validateSitePayload(payload, categoryIds = new Set(), hiddenColl
     throw new ApiError("第二个按钮的名称和操作内容必须同时填写。");
   }
   if ((secondaryUrl || secondaryCopyText) && !urlLabel) throw new ApiError("双按钮卡片必须填写第一个按钮名称。");
+  // Treat unmarked historical labels as literal, even if they match a default.
+  if (autoLabels != null) {
+    const sameKind = Boolean(copyText) === Boolean(secondaryCopyText);
+    const primary = sameKind ? (copyText ? "复制一" : "入口一") : (copyText ? "点击复制" : "点击进入");
+    const secondary = sameKind ? (secondaryCopyText ? "复制二" : "入口二") : (secondaryCopyText ? "点击复制" : "点击进入");
+    if (!urlLabel || !["primary", "secondary", "both"].includes(autoLabels) ||
+        (autoLabels !== "secondary" && urlLabel !== primary) ||
+        (autoLabels !== "primary" && secondaryUrlLabel !== secondary)) {
+      throw new ApiError("默认按钮名称与操作不匹配。");
+    }
+  }
   const url = copyText ? "" : validateUrl(payload?.url, "第一个按钮链接");
   if (secondaryUrl === url) throw new ApiError("两个按钮不能使用相同链接。");
   if (secondaryUrlLabel && secondaryUrlLabel === urlLabel) throw new ApiError("两个按钮不能使用相同名称。");
@@ -512,6 +524,7 @@ export function validateSitePayload(payload, categoryIds = new Set(), hiddenColl
     appStoreRegion,
     url,
     urlLabel,
+    ...(autoLabels ? { autoLabels } : {}),
     singleLabel,
     copyText,
     secondaryCopyText,
@@ -559,7 +572,7 @@ function rowToSite(row) {
   }
   if (row.primary_label?.startsWith(ACTION_TAG)) {
     const meta = JSON.parse(row.primary_label.slice(ACTION_TAG.length));
-    for (const key of ["singleLabel", "urlLabel", "copyText", "secondaryCopyText", "secondaryUrlLabel"]) {
+    for (const key of ["singleLabel", "urlLabel", "copyText", "secondaryCopyText", "secondaryUrlLabel", "autoLabels"]) {
       if (meta[key]) site[key] = meta[key];
     }
     if (site.copyText) delete site.url;
@@ -743,7 +756,17 @@ const defaultEntryNotice = Object.freeze({
   icon: "fa-info-circle", enter: "进入", exit: "退出"
 });
 
-function validateEntryNotice(input) {
+// Check every locale, including ones the editor isn't currently using.
+function sameLabel(a, b) {
+  const key = value => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+  return key(a) === key(b);
+}
+function conflictingLabels(enter, exit) {
+  return [["进入", "退出"], ["進入", "離開"], ["Enter", "Exit"]]
+    .some(([yes, no]) => sameLabel(enter || yes, exit || no));
+}
+
+function validateEntryNotice(input, stored = false) {
   if (typeof input?.enabled !== "boolean") throw new ApiError("请指定进入提示开关。");
   const field = (key, limit, multiline = false) => {
     const value = input[key];
@@ -759,12 +782,15 @@ function validateEntryNotice(input) {
   const exit = field("exit", 24);
   if (input.enabled && (!text || !title)) throw new ApiError("启用时请填写弹窗标题和提示内容。");
   if (!["none", "18+"].includes(icon) && !ICON_PATTERN.test(icon)) throw new ApiError("请选择有效的提示图标。");
-  if ((enter || "进入") === (exit || "退出")) throw new ApiError("进入和退出按钮的文字不能相同。");
+  // Existing backups used only the literal Chinese defaults. The dialog resolves legacy collisions at display time.
+  if (stored ? (enter || "进入") === (exit || "退出") : conflictingLabels(enter, exit)) {
+    throw new ApiError("进入和退出按钮的文字不能相同。");
+  }
   return { enabled: input.enabled, title, text, icon, enter, exit };
 }
 
 function entryNotice(settings) {
-  return settings.entry_notice === undefined ? defaultEntryNotice : validateEntryNotice(JSON.parse(settings.entry_notice));
+  return settings.entry_notice === undefined ? defaultEntryNotice : validateEntryNotice(JSON.parse(settings.entry_notice), true);
 }
 
 function noticeStatement(env, notice) {
@@ -978,8 +1004,8 @@ function legacyType(id) {
 
 function siteStatement(env, site, update = false, originalId = site.id) {
   const { singleLabel, urlLabel, copyText, secondaryCopyText, secondaryUrlLabel } = site;
-  const label = singleLabel || copyText || secondaryCopyText
-    ? ACTION_TAG + JSON.stringify({ singleLabel, urlLabel, copyText, secondaryCopyText, secondaryUrlLabel })
+  const label = site.autoLabels || singleLabel || copyText || secondaryCopyText
+    ? ACTION_TAG + JSON.stringify({ autoLabels: site.autoLabels, singleLabel, urlLabel, copyText, secondaryCopyText, secondaryUrlLabel })
     : urlLabel;
   const values = [
     site.name, site.description, site.category, site.isHidden ? 1 : 0, site.hiddenCollectionId, site.isHidden ? siteCategory(site) : null, site.archivedRegion ? "app" : legacyType(site.privateType), site.appStoreRegion || site.archivedRegion, site.url, label,
@@ -1587,7 +1613,7 @@ function validateReplacement(payload, snapshot) {
   unique(sites.map(byName), "卡片名称");
   unique(sites.flatMap(site => [site.url, site.secondaryUrl].filter(Boolean)), "卡片链接");
   const announcement = snapshot || version >= 2 ? validateAnnouncementPayload(payload.announcement || {}) : null;
-  const notice = version >= (snapshot ? 6 : 8) ? validateEntryNotice(payload.entryNotice) : null;
+  const notice = version >= (snapshot ? 6 : 8) ? validateEntryNotice(payload.entryNotice, true) : null;
   return { categories, sites, hiddenCollections, announcement, allCategory, notice };
 }
 

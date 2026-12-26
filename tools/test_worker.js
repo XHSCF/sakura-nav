@@ -902,9 +902,14 @@ test("copy and link actions round trip through D1 without a schema change", asyn
     { url: "https://example.test/home", singleLabel: "官网" },
     { urlLabel: "甲", copyText: text, secondaryUrl: "https://example.test/two", secondaryUrlLabel: "乙" },
     { urlLabel: "甲", url: "https://example.test/one", secondaryCopyText: text, secondaryUrlLabel: "乙" },
-    { urlLabel: "甲", copyText: text, secondaryCopyText: "第二份", secondaryUrlLabel: "乙" }
+    { urlLabel: "甲", copyText: text, secondaryCopyText: "第二份", secondaryUrlLabel: "乙" },
+    { url: "https://example.test/a", urlLabel: "入口一", secondaryUrl: "https://example.test/b", secondaryUrlLabel: "入口二", autoLabels: "both" },
+    { url: "https://example.test/c", urlLabel: "入口一", secondaryUrl: "https://example.test/d", secondaryUrlLabel: "入口二" },
+    { url: "https://example.test/e", urlLabel: "官网", secondaryCopyText: text, secondaryUrlLabel: "点击复制", autoLabels: "secondary" },
+    { copyText: text, urlLabel: "点击复制", secondaryUrl: "https://example.test/f", secondaryUrlLabel: "官网", autoLabels: "primary" }
   ];
   const sites = cases.map((item, i) => ({ ...base, id: "action-" + i, name: "按钮" + i, ...item }));
+  assert.throws(() => module.validateSitePayload({ ...sites[1], autoLabels: "both" }, new Set(["tools"])));
   const response = await module.default.fetch(request("/api/admin/sites/batch", {
     method: "POST", body: { sites }, cookie, csrf: login.csrf, revision: initial.revision
   }), env);
@@ -912,7 +917,7 @@ test("copy and link actions round trip through D1 without a schema change", asyn
   const feed = await (await module.default.fetch(request("/api/public/data"), env)).json();
   for (const site of sites) {
     const stored = feed.data.sites.find(item => item.id === site.id);
-    for (const field of ["url", "singleLabel", "copyText", "urlLabel", "secondaryUrl", "secondaryCopyText", "secondaryUrlLabel"]) {
+    for (const field of ["url", "autoLabels", "singleLabel", "copyText", "urlLabel", "secondaryUrl", "secondaryCopyText", "secondaryUrlLabel"]) {
       assert.equal(stored[field], site[field]);
     }
   }
@@ -1195,7 +1200,7 @@ test("notice settings are validated, private, versioned and preserved on legacy 
   const { env, read, data, write } = await replacementFixture();
   const defaults = (await data()).entryNoticeDefaults;
   const custom = { ...defaults, icon: "18+", title: "自訂確認", text: "第一行\n第二行", enter: "", exit: "" };
-  for (const invalid of [{ text: " " }, { text: "x".repeat(1001) }, { title: "" }, { enter: "退出" }, { exit: "x".repeat(25) }, { icon: "foo bar" }]) {
+  for (const invalid of [{ text: " " }, { text: "x".repeat(1001) }, { title: "" }, { enter: "退出" }, { enter: "離開" }, { exit: "進入" }, { exit: "Enter" }, { enter: "exit" }, { exit: "x".repeat(25) }, { icon: "foo bar" }]) {
     await write("entry-notice", "PUT", { ...custom, ...invalid }, 400);
   }
   await write("entry-notice", "PUT", custom);
@@ -1211,6 +1216,10 @@ test("notice settings are validated, private, versioned and preserved on legacy 
   await write("versions/" + version.id + "/restore", "POST", {});
   assert.deepEqual((await data()).entryNotice, custom);
   await write("entry-notice", "PUT", defaults);
+  const legacy = { ...custom, exit: "Enter" };
+  await write("import", "POST", { ...backup, entryNotice: legacy });
+  assert.deepEqual((await data()).entryNotice, legacy);
+  await write("entry-notice", "PUT", legacy, 400);
   await write("import", "POST", backup);
   assert.deepEqual((await data()).entryNotice, custom);
 });

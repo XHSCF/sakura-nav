@@ -8,7 +8,7 @@ from pathlib import Path
 TARGET = Path(__file__).resolve().parents[1] / "assets/js/sites-data.js"
 FEED = "https://skrto.top/api/public/data"
 CATEGORY = ("id", "name", "icon")
-SITE = ("id", "name", "url", "copyText", "singleLabel", "urlLabel", "secondaryUrl", "secondaryCopyText", "secondaryUrlLabel",
+SITE = ("id", "name", "url", "copyText", "singleLabel", "urlLabel", "secondaryUrl", "secondaryCopyText", "secondaryUrlLabel", "autoLabels",
         "description", "category", "keywords", "addedAt", "maintenanceStatus")
 
 
@@ -57,6 +57,9 @@ def snapshot(payload):
         secondary = "secondaryUrl" in site or "secondaryCopyText" in site
         if secondary != ("secondaryUrlLabel" in site) or (secondary and "urlLabel" not in site):
             raise ValueError("双按钮名称或操作内容不完整")
+        if "autoLabels" in site and (site["autoLabels"] not in ("primary", "secondary", "both")
+                                     or "urlLabel" not in site or (not secondary and site["autoLabels"] != "primary")):
+            raise ValueError("默认按钮标记异常")
         if "singleLabel" in site and "urlLabel" in site:
             raise ValueError("单按钮与双按钮名称不能同时填写")
         if any(len(site.get(key, "")) > 10000 for key in ("copyText", "secondaryCopyText")):

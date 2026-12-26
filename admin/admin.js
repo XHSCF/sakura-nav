@@ -44,6 +44,8 @@
   const announcementForm = document.querySelector("[data-announcement-form]");
   const toast = document.querySelector("[data-toast]");
   const trackedForms = [siteForm, categoryForm, batchForm, ...hiddenSettingsForms, announcementForm, noticeForm].filter(Boolean);
+  const settingsForms = [announcementForm, noticeForm, ...hiddenSettingsForms];
+  let pendingSettings = null;
   const formBaselines = new WeakMap();
   const dialogClosePending = new WeakSet();
   let previewMeasureFrame = 0;
@@ -478,13 +480,7 @@
   function captureConflictDraft(type) {
     if (type === "site") return { type, editingId: state.editingSiteId, values: formDraftValues(siteForm, true) };
     if (type === "category") return { type, scope: state.categoryScope, editingId: state.editingCategoryId, values: formDraftValues(categoryForm, true) };
-    if (type?.startsWith("settings:")) {
-      const collectionId = type.slice("settings:".length);
-      const form = hiddenSettingsForms.find((candidate) => candidate.dataset.collectionId === collectionId);
-      return form ? { type: "settings", collectionId, values: formDraftValues(form, true) } : null;
-    }
-    if (type === "notice") return { type, values: formDraftValues(noticeForm) };
-    if (type === "announcement") return { type, values: formDraftValues(announcementForm, true) };
+    if (type?.startsWith("settings:") || type === "notice" || type === "announcement") return { type };
     if (type === "batch") return { type, values: formDraftValues(batchForm, true) };
     return null;
   }
@@ -519,18 +515,6 @@
       updateUnsavedIndicator(categoryForm);
       return Boolean(draft.editingId && !existing);
     }
-    if (draft.type === "notice") {
-      applyFormDraft(noticeForm, draft.values);
-      renderNoticeFields();
-      updateUnsavedIndicator(noticeForm);
-      return false;
-    }
-    if (draft.type === "announcement") {
-      applyFormDraft(announcementForm, draft.values);
-      renderAnnouncementPreview();
-      updateUnsavedIndicator(announcementForm);
-      return false;
-    }
     if (draft.type === "batch") {
       openBatchDialog();
       applyFormDraft(batchForm, draft.values);
@@ -538,9 +522,6 @@
       updateUnsavedIndicator(batchForm);
       return false;
     }
-    const settingsForm = hiddenSettingsForms.find((form) => form.dataset.collectionId === draft.collectionId);
-    applyFormDraft(settingsForm, draft.values);
-    if (settingsForm) updateUnsavedIndicator(settingsForm);
     return false;
   }
 
@@ -555,8 +536,9 @@
       }
     }
     try {
-      await reloadSettingsAfterSave(null);
-      const originalMissing = restoreConflictDraft(draft);
+      await loadData();
+      // Settings are restored from the live form just before rendering, not the earlier conflict snapshot.
+      const originalMissing = ["site", "category", "batch"].includes(draft?.type) && restoreConflictDraft(draft);
       showToast(originalMissing ? "最新内容已加载；原项目已被删除，当前输入已转为新增项目。" : draft ? "最新内容已加载，当前输入仍保留，请检查后重新保存。" : "内容已更新，请重新执行刚才的操作。", false);
     } catch (reloadError) {
       showToast(t("加载最新内容失败：{0}", reloadError.message), true);
@@ -610,6 +592,7 @@
   function clearAdminSession() {
     // Ignore late replies from the previous session, including exports.
     sessionEpoch += 1;
+    if (pendingSettings) finishSettingsSave(pendingSettings);
     sessionDeadline = 0;
     window.clearTimeout(expiryTimer);
     document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close(""));
@@ -1512,14 +1495,33 @@
     return Number.isNaN(date.getTime()) ? "" : date.toISOString();
   }
 
-  async function loadData() {
+  async function loadData(saved = null) {
+    const epoch = sessionEpoch;
     const { payload } = await api("/api/admin/data");
+    if (epoch !== sessionEpoch || payload.data.revision < state.data.revision) return;
+    // Capture only after the response arrives. No await between reading and restoring edits.
+    const drafts = [];
+    for (const form of settingsForms) {
+      const submitted = saved?.form === form && !saved.discarded;
+      if (!submitted && !isFormDirty(form)) continue;
+      const current = formDraftValues(form, true);
+      const values = submitted ? adminCore.changedFields(saved.values, current) : current;
+      if (Object.keys(values).length) drafts.push([form, values]);
+    }
     state.data = payload.data;
     const limits = contentLimits();
     for (const field of [siteForm.elements.copyText, siteForm.elements.secondaryCopyText]) field.maxLength = limits.copyTextLimit;
     const batchLimit = document.querySelector("[data-batch-limit]");
     if (batchLimit) batchLimit.textContent = limits.batchSiteLimit;
     renderAll();
+    for (const [form, values] of drafts) {
+      applyFormDraft(form, values);
+      updateUnsavedIndicator(form);
+    }
+    if (drafts.length) {
+      renderNoticeFields();
+      renderAnnouncementPreview();
+    }
   }
 
   const navigation = document.querySelector(".admin-sidebar");
@@ -1735,6 +1737,7 @@
     const currentTab = document.querySelector("[data-tab].is-active")?.dataset.tab;
     if (currentTab === "settings" && tabId !== "settings" && (hiddenSettingsForms.some((form) => isFormDirty(form)) || isFormDirty(announcementForm) || isFormDirty(noticeForm))) {
       if (!(await confirmAction("放弃未保存修改", "设置页面还有内容没有保存，确定离开吗？"))) return;
+      if (pendingSettings) pendingSettings.discarded = true;
       renderSettings();
     }
     navigation.querySelectorAll("[data-tab]").forEach(button => {
@@ -1807,9 +1810,9 @@
       fields.secondaryKind.value = site.secondaryCopyText ? "copy" : "link";
       fields.copyText.value = site.copyText || "";
       fields.secondaryCopyText.value = site.secondaryCopyText || "";
-      fields.urlLabel.value = site.urlLabel || site.singleLabel || "";
+      fields.urlLabel.value = ["primary", "both"].includes(site.autoLabels) ? "" : site.urlLabel || site.singleLabel || "";
       fields.secondaryUrl.value = site.secondaryUrl || "";
-      fields.secondaryUrlLabel.value = site.secondaryUrlLabel || "";
+      fields.secondaryUrlLabel.value = ["secondary", "both"].includes(site.autoLabels) ? "" : site.secondaryUrlLabel || "";
       fields.keywords.value = (site.keywords || []).join(", ");
     } else {
       const selected = document.querySelector("[data-site-category-filter]").value;
@@ -1923,6 +1926,9 @@
     const [first, second] = buttonConfigs(fields);
     const secondaryUrl = dual && !second.copy ? second.url.value.trim() : "";
     const secondaryCopyText = dual && second.copy ? second.text.value : null;
+    const autoFirst = dual && !first.name.value.trim();
+    const autoSecond = (secondaryUrl || secondaryCopyText) && !second.name.value.trim();
+    const autoLabels = autoFirst ? (autoSecond ? "both" : "primary") : autoSecond ? "secondary" : null;
     return {
       id: state.editingSiteId || fields.id.value,
       name: fields.name.value,
@@ -1937,6 +1943,7 @@
       url: first.copy ? null : first.url.value,
       copyText: first.copy ? first.text.value : null,
       singleLabel: dual ? null : first.name.value.trim() || null,
+      ...(autoLabels ? { autoLabels } : {}),
       urlLabel: dual ? first.label : null,
       secondaryUrl: secondaryUrl || null,
       secondaryCopyText,
@@ -2339,7 +2346,8 @@
     if (!next.trim() && (next || (form.elements.enabled.checked && !existing?.hasPassphrase))) {
       return showToast("请填写有效密码。", true);
     }
-    setFormBusy(form, true);
+    const save = beginSettingsSave(form);
+    if (!save) return;
     try {
       await api(`/api/admin/hidden-collections/${encodeURIComponent(collectionId)}`, { method: "PUT", body: {
         id: collectionId,
@@ -2351,26 +2359,35 @@
         enabled: form.elements.enabled.checked,
         sortOrder: existing?.sortOrder || 0
       } });
-      form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
-      await reloadSettingsAfterSave(form);
+      if (pendingSettings !== save) return;
+      if (form.elements.passphrase.value === save.values.passphrase &&
+          form.elements.passphraseConfirm.value === save.values.passphraseConfirm) {
+        form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
+        save.values.passphrase = save.values.passphraseConfirm = "";
+      }
+      await loadData(save);
       showToast(t("{0}设置已保存。", collectionName(collectionId)));
     } catch (error) { if (!(await handleContentConflict(error, `settings:${collectionId}`))) showToast(error.message, true); }
-    finally { setFormBusy(form, false); }
+    finally { finishSettingsSave(save); }
   }
 
-  async function reloadSettingsAfterSave(saved) {
-    const epoch = sessionEpoch;
-    const drafts = [announcementForm, noticeForm, ...hiddenSettingsForms]
-      .filter(form => form !== saved && isFormDirty(form))
-      .map(form => [form, formDraftValues(form, true)]);
-    await loadData();
-    if (epoch !== sessionEpoch) return;
-    for (const [form, values] of drafts) {
-      applyFormDraft(form, values);
-      updateUnsavedIndicator(form);
-    }
-    renderNoticeFields();
-    renderAnnouncementPreview();
+  // The forms share a content revision. Serialize writes, but allow editing while a save is pending.
+  function beginSettingsSave(form) {
+    if (pendingSettings) return null;
+    pendingSettings = { form, values: formDraftValues(form, true) };
+    for (const item of settingsForms) item.querySelector('button[type="submit"]').disabled = true;
+    setFormBusy(form, true);
+    document.querySelector("[data-import]").disabled = true;
+    return pendingSettings;
+  }
+
+  function finishSettingsSave(save) {
+    if (pendingSettings !== save) return;
+    pendingSettings = null;
+    save.values = {};
+    setFormBusy(save.form, false);
+    for (const item of settingsForms) item.querySelector('button[type="submit"]').disabled = false;
+    document.querySelector("[data-import]").disabled = false;
   }
 
   function renderNoticeFields() {
@@ -2389,7 +2406,7 @@
       showToast("请填写弹窗标题和提示内容。", true);
       return null;
     }
-    if ((values.enter || "进入") === (values.exit || "退出")) {
+    if (window.SakuraEntryNotice.conflictingLabels(values.enter, values.exit)) {
       showToast("进入和退出按钮的文字不能相同。", true);
       return null;
     }
@@ -2413,14 +2430,15 @@
     if (!values) return;
     if (state.data.entryNotice.enabled && !values.enabled &&
         !(await confirmAction("关闭进入提示", "关闭后，密码验证通过将直接显示该板块内容。确定关闭吗？"))) return;
-    setFormBusy(noticeForm, true);
+    const save = beginSettingsSave(noticeForm);
+    if (!save) return;
     try {
       await api("/api/admin/entry-notice", { method: "PUT", body: values });
-      await reloadSettingsAfterSave(noticeForm);
+      await loadData(save);
       showToast(values.enabled ? "进入提示已保存并启用。" : "进入提示已保存，当前未启用。");
     } catch (error) {
       if (!(await handleContentConflict(error, "notice"))) showToast(error.message, true);
-    } finally { setFormBusy(noticeForm, false); }
+    } finally { finishSettingsSave(save); }
   });
 
   function renderAnnouncementPreview() {
@@ -2440,7 +2458,8 @@
     const endsAt = dateTimeIsoValue(form.elements.endsAt.value);
     if (form.elements.startsAt.value && !startsAt) { showToast("公告开始时间不正确。", true); return; }
     if (form.elements.endsAt.value && !endsAt) { showToast("公告结束时间不正确。", true); return; }
-    setFormBusy(form, true);
+    const save = beginSettingsSave(form);
+    if (!save) return;
     try {
       await api("/api/admin/announcement", { method: "PUT", body: {
         text: form.elements.text.value,
@@ -2448,10 +2467,10 @@
         startsAt,
         endsAt
       } });
-      await reloadSettingsAfterSave(form);
-      showToast(form.elements.enabled.checked ? "临时公告已保存并启用。" : "临时公告已保存，当前未启用。");
+      await loadData(save);
+      showToast(save.values.enabled ? "临时公告已保存并启用。" : "临时公告已保存，当前未启用。");
     } catch (error) { if (!(await handleContentConflict(error, "announcement"))) showToast(error.message, true); }
-    finally { setFormBusy(form, false); }
+    finally { finishSettingsSave(save); }
   }
 
   async function exportBackup(successMessage = "备份已导出。 ") {

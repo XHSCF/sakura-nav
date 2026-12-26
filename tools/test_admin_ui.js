@@ -268,3 +268,40 @@ test("admin login card uses a compact neutral panel and flat theme controls", ()
   assert.match(application, /setPasswordVisible\(false\);\s*passwordToggle.disabled = true/);
   assert.match(application, /if \(!logoutFailed\) showToast\("已安全退出后台。"\)/);
 });
+
+test("edits made during settings writes survive without reapplying submitted credentials", () => {
+  const before = { name: "旧", enabled: true, passphrase: "a", passphraseConfirm: "a" };
+  assert.deepEqual(adminCore.changedFields(before, before), {});
+  assert.deepEqual(adminCore.changedFields(before, { ...before, name: "", enabled: false }), { name: "", enabled: false });
+  assert.deepEqual(adminCore.changedFields(before, { ...before, passphrase: "b" }), { passphrase: "b", passphraseConfirm: "a" });
+});
+
+test("a delayed data refresh preserves late edits and ignores responses after logout", async () => {
+  const source = fs.readFileSync(path.join(root, "admin/admin.js"), "utf8");
+  const fn = source.slice(source.indexOf("async function loadData("), source.indexOf("  const navigation ="));
+  const saved = { text: "submitted" }, other = { text: "" };
+  let resolve;
+  const context = {
+    adminCore, sessionEpoch: 1, state: { data: { revision: 1 } },
+    settingsForms: [saved, other], isFormDirty: form => Boolean(form.text),
+    formDraftValues: form => ({ ...form }), applyFormDraft: Object.assign,
+    api: () => new Promise(done => { resolve = done; }),
+    contentLimits: () => ({}), siteForm: { elements: { copyText: {}, secondaryCopyText: {} } },
+    document: { querySelector: () => null },
+    renderAll() { saved.text = "submitted"; other.text = ""; },
+    updateUnsavedIndicator() {}, renderNoticeFields() {}, renderAnnouncementPreview() {}
+  };
+  const load = require("node:vm").runInNewContext(fn + "\nloadData", context);
+  const pending = load({ form: saved, values: { ...saved } });
+  saved.text = "later";
+  other.text = "new draft";
+  resolve({ payload: { data: { revision: 2 } } });
+  await pending;
+  assert.equal(saved.text, "later");
+  assert.equal(other.text, "new draft");
+  const stale = load();
+  context.sessionEpoch++;
+  resolve({ payload: { data: { revision: 3 } } });
+  await stale;
+  assert.equal(context.state.data.revision, 2);
+});

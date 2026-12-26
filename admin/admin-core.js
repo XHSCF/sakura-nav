@@ -36,5 +36,15 @@
     return index;
   }
 
-  return Object.freeze({ slugify, idFromUrl, preferredSiteId, activeSection });
+  function changedFields(submitted, current) {
+    const edits = Object.fromEntries(Object.entries(current).filter(([key, value]) => submitted[key] !== value));
+    // A partially retyped password must never be paired with a reset field.
+    if ("passphrase" in edits || "passphraseConfirm" in edits) {
+      edits.passphrase = current.passphrase;
+      edits.passphraseConfirm = current.passphraseConfirm;
+    }
+    return edits;
+  }
+
+  return Object.freeze({ changedFields, slugify, idFromUrl, preferredSiteId, activeSection });
 });

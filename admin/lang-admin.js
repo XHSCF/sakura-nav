@@ -1,5 +1,5 @@
 // Simplified Chinese source → [Traditional Chinese, English]
-window.SakuraLanguage.add({
+window.SakuraLanguage?.add({
   "SAKURA导航 · 管理后台": ["SAKURA導航 · 管理後台", "SAKURA Admin"],
   "正在验证登录状态": ["正在驗證登入狀態", "Checking your session"],
   "请稍候…": ["請稍候…", "Please wait…"],
@@ -342,6 +342,7 @@ window.SakuraLanguage.add({
   "两次输入的新密码不一致。": ["兩次輸入的新密碼不一致。", "Passwords do not match."],
   "请填写有效密码。": ["請填寫有效密碼。", "Enter a valid password."],
   "请填写弹窗标题和提示内容。": ["請填寫彈窗標題和提示內容。", "Enter a title and a message."],
+  "默认按钮名称与操作不匹配。": ["預設按鈕名稱與操作不符合。", "The default label does not match the button action."],
   "进入和退出按钮的文字不能相同。": ["進入和離開按鈕的文字不能相同。", "Enter and exit labels must differ."],
   "恢复默认提示": ["還原預設提示", "Reset notice"],
   "替换当前文案和图标，保留启用状态。保存后生效。": ["替換目前文案和圖示，保留啟用狀態。儲存後生效。", "Replace the text and icon? The switch stays unchanged. Save to apply."],

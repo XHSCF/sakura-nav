@@ -1,5 +1,15 @@
 (() => {
   "use strict";
+  // Check every locale, including ones the editor isn't currently using.
+  function sameLabel(a, b) {
+    const key = value => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+    return key(a) === key(b);
+  }
+  function conflictingLabels(enter, exit) {
+    return [["进入", "退出"], ["進入", "離開"], ["Enter", "Exit"]]
+      .some(([yes, no]) => sameLabel(enter || yes, exit || no));
+  }
+
   // Keep single line breaks and interpret only standalone bracketed headings.
   function noticeBlocks(text) {
     const blocks = [];
@@ -22,7 +32,7 @@
 
   // Preview and live access use the same DOM. Only the caller handles authorization.
   function show(notice, onDecision = () => {}) {
-    const { bind } = window.SakuraLanguage;
+    const { t, bind } = window.SakuraLanguage;
     const dialog = document.createElement("dialog");
     dialog.className = "entry-notice";
     dialog.setAttribute("aria-labelledby", "entry-notice-title");
@@ -64,9 +74,11 @@
     const observer = new ResizeObserver(updateHint);
     scroll.addEventListener("scroll", updateHint, { passive: true });
     const accept = append(actions, "button", "entry-notice-accept", notice.enter || "进入");
-    if (!notice.enter) bind(accept, "进入");
     const exit = append(actions, "button", "entry-notice-exit", notice.exit || "退出");
-    if (!notice.exit) bind(exit, "退出");
+    // Older settings can predate the cross-language check. Keep both actions distinct.
+    const collision = () => sameLabel(notice.enter || t("进入"), notice.exit || t("退出"));
+    bind(accept, () => collision() ? t("进入") : notice.enter || t("进入"));
+    bind(exit, () => collision() ? t("退出") : notice.exit || t("退出"));
     const status = append(actions, "small", "");
     status.setAttribute("role", "status");
     let finished = false;
@@ -115,5 +127,5 @@
     updateHint();
     return dismiss;
   }
-  window.SakuraEntryNotice = Object.freeze({ show });
+  window.SakuraEntryNotice = Object.freeze({ show, conflictingLabels });
 })();

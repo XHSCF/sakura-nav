@@ -54,3 +54,33 @@ test("English counts and public catalog isolation", () => {
   assert.equal(site.t("语言"), "Language");
   assert.equal(site.t("板块名称"), "板块名称");
 });
+
+test("missing language bundle still supports Chinese rendering without a picker", () => {
+  const context = vm.createContext({ window: {} });
+  for (const file of ["assets/js/lang-common.js", "assets/js/lang-site.js", "admin/lang-admin.js", "assets/js/language-init.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
+  }
+  const { t, bind, raw, message, locale } = context.window.SakuraLanguage;
+  const node = { setAttribute(key, value) { this[key] = value; } };
+  assert.equal(locale, "zh-CN");
+  assert.equal(bind(node, () => t("保存{0}设置", "$&退出")), node);
+  assert.equal(node.textContent, "保存$&退出设置");
+  bind(node, "搜索", "placeholder");
+  assert.equal(node.placeholder, "搜索");
+  raw(node, message("已保存"));
+  assert.equal(node.textContent, "已保存");
+});
+
+test("entry notice checks all localized defaults without changing custom labels", () => {
+  const context = vm.createContext({ window: {} });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../assets/js/entry-notice.js"), "utf8"), context);
+  const { conflictingLabels } = context.window.SakuraEntryNotice;
+  for (const code of ["zh-CN", "zh-TW", "en"]) {
+    const { t } = language(code);
+    assert.equal(conflictingLabels("", t("进入")), true);
+    assert.equal(conflictingLabels(t("退出"), ""), true);
+  }
+  assert.equal(conflictingLabels("ＥＸＩＴ", ""), true);
+  assert.equal(conflictingLabels("", ""), false);
+  assert.equal(conflictingLabels("我已滿 18 歲", "立即離開"), false);
+});
