@@ -1781,6 +1781,14 @@
     return id;
   }
 
+  function showEditor(dialog, field) {
+    // Keep touch keyboards closed until the user chooses a field, even on wide tablets.
+    dialog.showModal();
+    if (!mobile.matches && window.matchMedia("(pointer: fine)").matches) {
+      field.focus({ preventScroll: true });
+    }
+  }
+
   function openSiteDialog(site = null, duplicate = false) {
     siteForm.reset();
     state.editingSiteId = site && !duplicate ? site.id : null;
@@ -1820,11 +1828,10 @@
     }
     updateSiteFormVisibility();
     siteForm.querySelector(".dialog-scroll").scrollTop = 0;
-    siteDialog.showModal();
+    showEditor(siteDialog, fields.name);
     syncDialogScrollLock();
     setFormBaseline(siteForm);
     updateCardPreview();
-    if (!mobile.matches) window.setTimeout(() => fields.name.focus(), 0);
   }
 
   function buttonConfigs(fields) {
@@ -2007,10 +2014,9 @@
     const empty = createElement("div", "panel-empty compact-empty");
     empty.append(icon("fa-layer-group"), createElement("strong", "", () => t("等待解析卡片数据")));
     preview.appendChild(empty);
-    batchDialog.showModal();
+    showEditor(batchDialog, batchForm.elements.json);
     syncDialogScrollLock();
     setFormBaseline(batchForm);
-    if (!mobile.matches) window.setTimeout(() => batchForm.elements.json.focus(), 0);
   }
 
   function parseBatchInput() {
@@ -2258,11 +2264,10 @@
       fields.isVisible.checked = true;
     }
     categoryForm.querySelector(".dialog-scroll").scrollTop = 0;
-    categoryDialog.showModal();
+    showEditor(categoryDialog, fields.name);
     previewCategoryIcon();
     syncDialogScrollLock();
     setFormBaseline(categoryForm);
-    if (!mobile.matches) window.setTimeout(() => fields.name.focus(), 0);
   }
 
   function categoryEndpoint(id) {

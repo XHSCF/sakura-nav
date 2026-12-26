@@ -334,6 +334,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .small-dialog { width: min(500px, calc(100vw - 30px)); }
 .dialog-header, .dialog-footer { position: relative; z-index: 2; display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 18px; padding: 20px 23px; border-bottom: 1px solid var(--line); background: var(--surface-solid); }
 .dialog-header h2 { margin: 5px 0 0; font-size: 22px; }
+.dialog-header h2[autofocus]:focus { outline: none; }
 .dialog-footer { justify-content: flex-end; border-top: 1px solid var(--line); border-bottom: 0; }
 .dialog-footer .unsaved-indicator { margin-right: auto; }
 .dialog-scroll { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 28px 26px 36px; scroll-padding-block: 24px; scrollbar-color: color-mix(in srgb, var(--muted) 48%, transparent) transparent; scrollbar-gutter: stable; scrollbar-width: thin; -webkit-overflow-scrolling: touch; flex: 1 1 auto; touch-action: pan-y; }

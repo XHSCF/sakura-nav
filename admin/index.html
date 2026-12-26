@@ -324,9 +324,9 @@
     </div>
   </div>
 
-  <dialog class="admin-dialog site-dialog" data-site-dialog>
+  <dialog class="admin-dialog site-dialog" data-site-dialog aria-labelledby="site-editor-title">
     <form class="dialog-card admin-form" autocomplete="off" data-site-form>
-      <header class="dialog-header"><div><span class="eyebrow">卡片编辑器</span><h2 data-site-dialog-title>添加卡片</h2></div><div class="language-picker"></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
+      <header class="dialog-header"><div><span class="eyebrow">卡片编辑器</span><h2 id="site-editor-title" tabindex="-1" autofocus data-site-dialog-title>添加卡片</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll">
         <section class="form-section" aria-labelledby="site-basic-heading">
           <div class="form-section-heading"><h3 id="site-basic-heading">基本信息</h3><p>填写名称、稳定ID和两行内可完整显示的描述。</p></div>
@@ -395,9 +395,9 @@
     </form>
   </dialog>
 
-  <dialog class="admin-dialog batch-dialog" data-batch-dialog>
+  <dialog class="admin-dialog batch-dialog" data-batch-dialog aria-labelledby="batch-editor-title">
     <form class="dialog-card admin-form" autocomplete="off" data-batch-form>
-      <header class="dialog-header"><div><span class="eyebrow">批量添加</span><h2>一次添加多张卡片</h2></div><div class="language-picker"></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
+      <header class="dialog-header"><div><span class="eyebrow">批量添加</span><h2 id="batch-editor-title" tabindex="-1" autofocus>一次添加多张卡片</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll">
         <section class="form-section" aria-labelledby="batch-input-heading">
           <div class="form-section-heading"><h3 id="batch-input-heading">粘贴 JSON 数组</h3><p>每次最多 <span data-batch-limit>50</span> 张。系统会先在本地解析预览，再由服务器重新检查分类、重复项和字段组合。</p></div>
@@ -413,9 +413,9 @@
     </form>
   </dialog>
 
-  <dialog class="admin-dialog" data-category-dialog>
+  <dialog class="admin-dialog" data-category-dialog aria-labelledby="category-editor-title">
     <form class="dialog-card small-dialog admin-form" autocomplete="off" data-category-form>
-      <header class="dialog-header"><div><span class="eyebrow">分类编辑器</span><h2 data-category-dialog-title>添加分类</h2></div><div class="language-picker"></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
+      <header class="dialog-header"><div><span class="eyebrow">分类编辑器</span><h2 id="category-editor-title" tabindex="-1" autofocus data-category-dialog-title>添加分类</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll form-grid">
         <label><span>分类名称</span><input name="name" maxlength="30" required></label>
         <label><span>分类 ID</span><input name="id" maxlength="64" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required><small>自动生成，创建后保持不变。</small></label>

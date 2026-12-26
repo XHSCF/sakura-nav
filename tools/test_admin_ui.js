@@ -305,3 +305,14 @@ test("a delayed data refresh preserves late edits and ignores responses after lo
   await stale;
   assert.equal(context.state.data.revision, 2);
 });
+
+test("only login and dashboard have language pickers; editors start on a named heading", () => {
+  const html = fs.readFileSync(path.join(root, "admin/index.html"), "utf8");
+  assert.equal(html.match(/class="language-picker\b/g).length, 2);
+  for (const kind of ["site", "batch", "category"]) {
+    const editor = html.match(new RegExp("<dialog[^>]*data-" + kind + "-dialog\\b[\\s\\S]*?</dialog>"))[0];
+    assert.doesNotMatch(editor, /language-picker/);
+    assert.ok(editor.includes('aria-labelledby="' + kind + '-editor-title"'));
+    assert.match(editor, /<h2 [^>]*tabindex="-1" autofocus/);
+  }
+});

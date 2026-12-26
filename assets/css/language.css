@@ -2,7 +2,6 @@
 .language-loading body { visibility: hidden; animation: language-fallback 0s 3s forwards; }
 @keyframes language-fallback { to { visibility: visible; } }
 .language-picker { position: relative; display: flex; flex: none; align-items: center; }
-.dialog-header .language-picker { margin-left: auto; }
 .login-language { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 14px; z-index: 2; }
 .language-trigger {
   display: grid;
