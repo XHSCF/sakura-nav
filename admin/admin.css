@@ -1078,7 +1078,31 @@ dialog .toast { bottom: 88px; }
 .settings-jumps { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 5px; padding: 5px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 .settings-jumps button { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 10px; font-size: 13px; font-weight: 650; border: 0; border-radius: 24px; background: transparent; transition: background .18s; }
 .settings-jumps button:hover, .settings-jumps button:focus-visible { background: var(--primary-soft); color: var(--primary-strong); }
-.settings-card { scroll-margin-top: 90px; }
+.settings-grid {
+  --toolbar-gap: 10px;
+  --settings-offset: calc(var(--admin-nav, 68px) + var(--toolbar-gap) + var(--jump-height, 48px) + 12px);
+}
+.settings-dock {
+  min-width: 0; position: sticky; top: var(--admin-nav, 68px); z-index: 9;
+  padding: var(--toolbar-gap) 0 12px;
+  margin-bottom: -16px; /* Replace the settings grid gap with opaque padding. */
+}
+/* Match the page gradient only while cards slide behind the dock. */
+.settings-dock.is-pinned {
+  background: var(--workspace-background);
+  background-size: var(--page-width,100vw) 430px;
+  background-position: var(--gradient-x) var(--gradient-y);
+  background-repeat: no-repeat;
+}
+.settings-jumps button[aria-current] { background: var(--primary-soft); color: var(--primary-strong); }
+.settings-card, .settings-card :is(input,textarea,select) { scroll-margin-top: var(--settings-offset); }
+@media (min-width: 981px) {
+  .settings-grid > .settings-card { align-self: stretch; }
+  .collection-settings-card .form-grid { flex: 1; align-content: start; }
+  #backup { display: flex; flex-direction: column; }
+  #backup .backup-actions { flex: 1; align-items: center; }
+  #backup .backup-actions > * { flex: 1 1 140px; }
+}
 .settings-card:focus-visible { outline: 2px solid var(--primary); }
 .settings-card .compact-heading { margin-bottom: 12px; }
 .tracking-options { margin-bottom: 18px; }
@@ -1105,7 +1129,6 @@ dialog .toast { bottom: 88px; }
 }
 @media (max-width: 980px) {
   .admin-sidebar { justify-content: center; gap: 4px; }
-  .settings-card { scroll-margin-top: 148px; }
   .dashboard-heading p { max-width: 28em; }
 }
 @media (min-width: 681px) and (max-width: 1240px) {
@@ -1249,21 +1272,9 @@ dialog .toast { bottom: 88px; }
 [data-clear-search], [data-reset-filters], .back-to-top { display: none; }
 
 @media (max-width: 980px) {
-  :root { --admin-nav: 120px; --toolbar-gap: 10px; --settings-offset: calc(var(--admin-nav) + var(--toolbar-gap) + 48px + 12px); --admin-view: 100dvh; }
+  :root { --admin-nav: 120px; --toolbar-gap: 10px; --admin-view: 100dvh; }
   .admin-sidebar { top: var(--admin-head,62px); }
   .admin-main [data-panel] { scroll-margin-top: calc(var(--admin-nav) + 6px); }
-  .settings-dock {
-    min-width: 0; position: sticky; top: var(--admin-nav); z-index: 9;
-    padding: var(--toolbar-gap) 0 12px;
-    margin-bottom: -16px; /* Replace the settings grid gap with opaque padding. */
-  }
-  /* Match the page gradient only while cards slide behind the dock. */
-  .settings-dock.is-pinned {
-    background: var(--workspace-background);
-    background-size: 100vw 430px;
-    background-position: center var(--gradient-y);
-    background-repeat: no-repeat;
-  }
   .filter-toolbar, [data-panel=categories] > .panel-heading, .analytics-controls {
     position: sticky; top: calc(var(--admin-nav) + var(--toolbar-gap)); z-index: 9;
     background: var(--surface-solid); padding-block: 6px; isolation: isolate;
@@ -1278,8 +1289,6 @@ dialog .toast { bottom: 88px; }
   }
   .settings-jumps::-webkit-scrollbar { display: none; }
   .settings-jumps button { flex: 1 0 auto; max-width: 80%; min-height: 40px; padding: 6px 12px; font-size: 13px; }
-  .settings-jumps button[aria-current] { background: var(--primary-soft); color: var(--primary-strong); }
-  .settings-grid .settings-card { scroll-margin-top: var(--settings-offset); }
   @supports (backdrop-filter: blur(16px)) and (background: color-mix(in srgb, white, transparent)) {
     @media (prefers-reduced-transparency: no-preference) {
       .settings-jumps { background: color-mix(in srgb,var(--surface-solid) 92%,transparent); backdrop-filter: blur(16px); }
@@ -1347,7 +1356,6 @@ dialog .toast { bottom: 88px; }
   .admin-dialog .dialog-scroll { padding-block: 14px 20px; }
   .admin-dialog .icon-close, .admin-dialog .dialog-footer button { min-height: 44px; }
   .admin-dialog .icon-close { width: 44px; }
-  .settings-card :is(input,textarea,select) { scroll-margin-top: var(--settings-offset); }
 }
 @media (max-width: 680px) {
   /* Keep the floating shortcut in the header gap, clear of edit/delete controls. */

@@ -16,6 +16,14 @@ test("settings navigation follows section boundaries and the short last section"
   assert.equal(adminCore.activeSection(tops, 615, true), 2);
 });
 
+test("two-column settings keep the selected card and default to the first card of a new row", () => {
+  const tops = [-440, -440, 150, 150, 680, 680];
+  assert.equal(adminCore.activeSection(tops, 160, false, 1), 2);
+  assert.equal(adminCore.activeSection(tops, 160, false, 3), 3);
+  assert.equal(adminCore.activeSection(tops, 160, true, 3), 4);
+  assert.equal(adminCore.activeSection(tops, 160, true, 5), 5);
+});
+
 test("category picker lists exactly the installed Font Awesome Solid classes", () => {
   const read = file => fs.readFileSync(path.join(root, file), "utf8");
   const font = read("assets/fontawesome-5.15.4/webfonts/fa-solid-900.svg");

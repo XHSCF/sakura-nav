@@ -27,11 +27,12 @@
     return weakAlphabeticId && urlId ? urlId : nameId;
   }
 
-  // The last section may be shorter than the space below the sticky toolbar.
-  function activeSection(tops, anchor, atEnd) {
-    if (atEnd) return tops.length - 1;
-    let index = 0;
+  // Keep the selected column while both cards share the active row.
+  function activeSection(tops, anchor, atEnd, current = -1) {
+    let index = atEnd ? tops.length - 1 : 0;
     while (index + 1 < tops.length && tops[index + 1] <= anchor) index++;
+    if (current >= 0 && tops[current] === tops[index]) return current;
+    while (index > 0 && tops[index - 1] === tops[index]) index--;
     return index;
   }
 

@@ -1547,6 +1547,7 @@
     activeJump?.removeAttribute("aria-current");
     activeJump = button;
     button.setAttribute("aria-current", "location");
+    if (!mobile.matches) return;
     const left = button.offsetLeft + (button.offsetWidth - jumps.clientWidth) / 2;
     jumps.scrollTo({ left, behavior: motion() });
   }
@@ -1557,36 +1558,41 @@
 
   function updateMobileLayout() {
     frame = 0;
+    const top = header.offsetHeight + (mobile.matches ? navigation.offsetHeight : 0);
+    root.style.setProperty("--admin-nav", top + "px");
+    updateSettingsNavigation(top);
     if (!mobile.matches) {
       backTop.hidden = true;
-      activeJump?.removeAttribute("aria-current");
-      activeJump = pinnedTarget = null;
       root.classList.remove("keyboard-open");
       return;
     }
     const height = viewport?.height || innerHeight;
-    const top = header.offsetHeight + navigation.offsetHeight;
     const editing = document.activeElement?.matches("input:not([type=checkbox],[type=radio]), textarea");
     const keyboard = editing && (innerHeight - height > 100 || height < 480);
     root.classList.toggle("keyboard-open", Boolean(keyboard));
     root.style.setProperty("--admin-head", header.offsetHeight + "px");
-    root.style.setProperty("--admin-nav", top + "px");
     root.style.setProperty("--admin-view", height + "px");
     root.style.setProperty("--admin-offset", (viewport?.offsetTop || 0) + "px");
     root.style.setProperty("--selection-height", selectionActions.offsetHeight + "px");
     backTop.hidden = !navigation.offsetHeight || scrollY < height || editing ||
       !selectionActions.hidden || Boolean(document.querySelector("dialog[open]"));
+  }
+
+  function updateSettingsNavigation(top) {
     if (jumps.offsetHeight) {
+      dock.parentElement.style.setProperty("--jump-height", jumps.offsetHeight + "px");
       const pinned = dock.parentElement.getBoundingClientRect().top < top;
       dock.classList.toggle("is-pinned", pinned);
       if (pinned) {
+        dock.style.setProperty("--page-width", root.clientWidth + "px");
+        dock.style.setProperty("--gradient-x", -dock.getBoundingClientRect().left + "px");
         const y = -Math.min(430, scrollY + top) + "px";
         if (dock.style.getPropertyValue("--gradient-y") !== y) dock.style.setProperty("--gradient-y", y);
       }
       const anchor = parseFloat(getComputedStyle(sections[0]).scrollMarginTop) + 2;
       const atEnd = scrollY + innerHeight >= root.scrollHeight - 2;
       const tops = sections.map(section => section.getBoundingClientRect().top);
-      const index = adminCore.activeSection(tops, anchor, atEnd);
+      const index = adminCore.activeSection(tops, anchor, atEnd, jumpButtons.indexOf(activeJump));
       highlightJump(pinnedTarget || jumpButtons[index]);
     } else {
       activeJump?.removeAttribute("aria-current");
@@ -1595,6 +1601,10 @@
   }
 
   function followScroll() { pinnedTarget = null; }
+  dock.parentElement.addEventListener("focusin", event => {
+    const index = sections.indexOf(event.target.closest(".settings-card"));
+    if (index >= 0 && !mobile.matches) highlightJump(jumpButtons[index]);
+  });
   for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
     window.addEventListener(event, followScroll, { passive: true });
   }
@@ -1637,10 +1647,8 @@
     window.scrollTo({ top: 0, behavior: motion() });
   });
   jumpButtons.forEach(button => button.addEventListener("click", () => {
-    if (mobile.matches) {
-      pinnedTarget = button;
-      highlightJump(button, true);
-    }
+    pinnedTarget = button;
+    highlightJump(button, true);
     const section = document.getElementById(button.dataset.jump);
     section.tabIndex = -1;
     section.focus({ preventScroll: true });
