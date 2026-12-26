@@ -861,3 +861,12 @@ test("latest collection date ignores missing and invalid values", () => {
   ]), "2026-07-14");
   assert.equal(core.latestAddedDate(null), "");
 });
+
+test("entry notice preserves plain text and styles only standalone bracketed headings", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../assets/js/entry-notice.js"), "utf8");
+  const blocks = vm.runInNewContext(source.slice(source.indexOf("function noticeBlocks"), source.indexOf("function show(")) + "noticeBlocks");
+  const text = "第一行\r\n第二行\r\n\r\n   \n【免責聲明】\n\n說明【示例】\n【<img>】\n【】";
+  assert.deepEqual(Array.from(blocks(text), ({ tag, text }) => [tag, text]), [
+    ["p", "第一行\n第二行"], ["h3", "免責聲明"], ["p", "說明【示例】"], ["h3", "<img>"], ["p", "【】"]
+  ]);
+});

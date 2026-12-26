@@ -5,15 +5,51 @@ dialog.entry-notice {
   color: var(--text); box-shadow: 0 22px 86px #07091e36; overflow: hidden;
 }
 .entry-notice::backdrop { background: rgba(12,14,32,.48); backdrop-filter: blur(9px); }
-.entry-notice-panel { display: flex; flex-direction: column; max-height: 88vh; max-height: 88dvh; padding: 0; }
-.entry-notice-scroll { padding: 30px 26px 16px; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; min-height: 0; outline-offset: -4px; }
-.entry-notice-icon { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: var(--surface-soft); background: color-mix(in srgb,var(--primary) 13%,transparent); color: var(--primary-strong); font-size: 23px; font-weight: 800; margin: 0 auto 12px; }
-.entry-notice h2 { font-size: 21px; line-height: 1.4; text-align: center; margin: 0 26px 14px; overflow-wrap: anywhere; }
-.entry-notice p { color: var(--muted); font-size: 15px; line-height: 1.75; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
-.entry-notice p.entry-notice-short { text-align: center; }
+.entry-notice-panel {
+  display: flex; flex-direction: column; max-height: 84vh; max-height: 84dvh;
+}
+.entry-notice-header { flex: none; padding: 20px 54px 14px; }
+.entry-notice-icon {
+  display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 8px;
+  border-radius: 50%; font-size: 21px; font-weight: 800; color: var(--primary-strong);
+  background: var(--surface-soft); background: color-mix(in srgb,var(--primary) 13%,transparent);
+}
+.entry-notice-age { color: #b43529; background: #ffebe5; }
+:root[data-theme="dark"] .entry-notice-age { color: #ffab98; background: #502d2d; }
+.entry-notice h2 { font-size: 20px; line-height: 1.4; text-align: center; margin: 0; overflow-wrap: anywhere; }
+.entry-notice-scroll {
+  min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  border-radius: 12px; outline-offset: -3px;
+}
+.entry-notice-scroll:focus-visible { outline: 2px solid var(--primary); }
+.entry-notice-scroll.initial-focus:focus { outline: none; }
+.entry-notice-body { padding: 2px 24px 12px; overflow-wrap: anywhere; }
+.entry-notice p {
+  color: var(--muted); color: color-mix(in srgb, var(--muted) 74%, var(--text));
+  font-size: 15px; line-height: 1.68; margin: 0; white-space: pre-wrap; text-align: start;
+}
+.entry-notice-short p { text-align: center; }
+.entry-notice h3 {
+  display: flex; align-items: center; gap: 12px; margin: 0; font-size: 15px;
+  font-weight: 700; line-height: 1.5; text-align: center;
+}
+.entry-notice h3::before, .entry-notice h3::after {
+  content: ""; flex: 1 0 16px; height: 1px; background: var(--line);
+}
+.entry-notice .entry-notice-body > * + * { margin-top: 12px; }
+.entry-notice .entry-notice-body > * + h3 { margin-top: 18px; }
+/* Overlay the scroll edge without changing its height when the hint disappears. */
+.entry-notice-more {
+  position: absolute; inset: auto 0 100%; height: 44px; pointer-events: none;
+  background: linear-gradient(transparent, var(--surface-solid) 82%);
+}
+.entry-notice-more::after {
+  content: ""; position: absolute; bottom: 7px; left: 50%; width: 8px; height: 8px;
+  border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateX(-50%) rotate(45deg);
+}
 .entry-notice button { border: 0; background: var(--surface-soft); color: var(--text); font: inherit; font-weight: 650; font-size: 14px; border-radius: 24px; cursor: pointer; }
 .entry-notice .entry-notice-close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; font-size: 21px; line-height: 1; z-index: 1; }
-.entry-notice-actions { display: grid; gap: 10px; padding: 12px 24px 24px; }
+.entry-notice-actions { position: relative; flex: none; display: grid; gap: 9px; padding: 14px 24px 20px; border-top: 1px solid var(--line); }
 .entry-notice-actions button { width: 100%; min-height: 46px; padding: 10px 16px; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
 .entry-notice-actions .entry-notice-accept { background: var(--primary); background: color-mix(in srgb,var(--primary) 17%,var(--surface-solid)); color: var(--primary-strong); }
 .entry-notice-actions small { color: var(--muted); text-align: center; }
@@ -21,7 +57,7 @@ dialog.entry-notice {
 .entry-notice button:hover { filter: brightness(.93); }
 .entry-notice button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (max-height: 480px), (max-width: 380px) {
-  .entry-notice-scroll { padding: 22px 17px 10px; }
+  .entry-notice-body { padding-inline: 17px; }
   .entry-notice-actions { padding: 8px 16px 16px; gap: 6px; }
   .entry-notice-actions button { min-height: 40px; padding: 6px 12px; }
 }
@@ -29,7 +65,16 @@ dialog.entry-notice {
   .entry-notice[open] { animation: notice-in .18s ease-out; }
   @keyframes notice-in { from { opacity: 0; transform: translateY(6px); } }
 }
-@media (max-height: 350px) {
+@media (max-height: 480px) {
+  .entry-notice-panel { max-height: 94vh; max-height: 94dvh; }
+  .entry-notice-header { display: flex; align-items: center; justify-content: center; gap: 8px; padding-block: 10px; }
+  .entry-notice-icon { flex: none; width: 36px; height: 36px; margin: 0; font-size: 16px; }
+  .entry-notice h2 { font-size: 17px; }
+  .entry-notice .entry-notice-close { top: 8px; }
+  .entry-notice-more { height: 28px; }
+}
+@media (max-height: 300px), (max-height: 420px) and (max-width: 360px) {
   .entry-notice-panel { overflow: auto; overscroll-behavior: contain; }
   .entry-notice-scroll { overflow: visible; flex: none; }
+  .entry-notice-more { display: none; }
 }
