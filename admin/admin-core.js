@@ -27,5 +27,13 @@
     return weakAlphabeticId && urlId ? urlId : nameId;
   }
 
-  return Object.freeze({ slugify, idFromUrl, preferredSiteId });
+  // The last section may be shorter than the space below the sticky toolbar.
+  function activeSection(tops, anchor, atEnd) {
+    if (atEnd) return tops.length - 1;
+    let index = 0;
+    while (index + 1 < tops.length && tops[index + 1] <= anchor) index++;
+    return index;
+  }
+
+  return Object.freeze({ slugify, idFromUrl, preferredSiteId, activeSection });
 });

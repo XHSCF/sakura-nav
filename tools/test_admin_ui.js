@@ -8,6 +8,14 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const adminCore = require(path.join(root, "admin", "admin-core.js"));
 
+test("settings navigation follows section boundaries and the short last section", () => {
+  const tops = [192, 510, 845];
+  assert.equal(adminCore.activeSection(tops, 183, false), 0);
+  assert.equal(adminCore.activeSection(tops, 510, false), 1);
+  assert.equal(adminCore.activeSection(tops, 844, false), 1);
+  assert.equal(adminCore.activeSection(tops, 615, true), 2);
+});
+
 test("category picker lists exactly the installed Font Awesome Solid classes", () => {
   const read = file => fs.readFileSync(path.join(root, file), "utf8");
   const font = read("assets/fontawesome-5.15.4/webfonts/fa-solid-900.svg");

@@ -792,29 +792,63 @@
   const selectResults = document.querySelector("[data-select-results]");
   const moveTarget = document.querySelector("[data-move-target]");
   const moveSelected = document.querySelector("[data-move-selected]");
+  const selectedIds = new Set();
+  const selectionActions = document.querySelector(".selection-actions");
+  const siteSearch = document.querySelector("[data-site-search]");
+  const clearSearch = document.querySelector("[data-clear-search]");
   function selectedSites() {
-    const ids = new Set(Array.from(document.querySelectorAll("[data-select-site]:checked"), box => box.value));
-    return state.data.sites.filter(site => ids.has(site.id));
+    return state.data.sites.filter(site => selectedIds.has(site.id));
   }
 
   function updateSelection() {
     const sites = selectedSites();
-    const total = document.querySelectorAll("[data-select-site]").length;
+    const scope = sites.length ? siteScope(sites[0]) : null;
+    let total = 0;
+    let visible = 0;
+    for (const box of document.querySelectorAll("[data-select-site]")) {
+      box.checked = selectedIds.has(box.value);
+      box.disabled = Boolean(scope && box.dataset.siteScope !== scope);
+      if (!box.disabled) total++;
+      if (box.checked) visible++;
+    }
     selectResults.disabled = !total;
-    selectResults.checked = total > 0 && sites.length === total;
-    selectResults.indeterminate = sites.length > 0 && sites.length < total;
-    const scopes = new Set(sites.map(siteScope));
-    const options = scopes.size === 1 ? categoriesFor(siteScope(sites[0])).slice(1)
+    selectResults.checked = total > 0 && visible === total;
+    selectResults.indeterminate = visible > 0 && visible < total;
+    const options = scope ? categoriesFor(scope).slice(1)
       .filter(c => sites.some(site => siteCategory(site) !== c.id)) : [];
+    const previous = moveTarget.value;
     moveTarget.replaceChildren(new Option("选择目标分类", ""), ...options.map(c => new Option(c.name, c.id)));
+    if (options.some(c => c.id === previous)) moveTarget.value = previous;
     moveTarget.hidden = moveSelected.hidden = !options.length;
-    moveSelected.disabled = true;
-    const help = scopes.size > 1 ? "，请先筛选同一板块" : options.length ? "" : "，暂无其他分类";
-    document.querySelector("[data-selection-summary]").textContent = sites.length ? `已选 ${sites.length} 张${help}` : "";
+    moveSelected.disabled = !moveTarget.value;
+    const outside = sites.length - visible;
+    const help = options.length ? "" : "，暂无其他分类";
+    const extra = outside ? "，其中 " + outside + " 张不在当前结果中" : "";
+    const label = !scope ? "" : scope === "public" ? "公开" : collectionName(scope);
+    document.querySelector("[data-selection-summary]").textContent = sites.length
+      ? label + "已选 " + sites.length + " 张" + extra + help : "";
+    selectionActions.hidden = !sites.length;
+    root.classList.toggle("has-selection", sites.length > 0);
+    scheduleMobileLayout();
   }
 
+  function clearSelection() {
+    selectedIds.clear();
+    updateSelection();
+  }
+  document.querySelector("[data-clear-selection]").addEventListener("click", clearSelection);
   selectResults.addEventListener("change", () => {
-    document.querySelectorAll("[data-select-site]").forEach(box => box.checked = selectResults.checked);
+    const boxes = Array.from(document.querySelectorAll("[data-select-site]:enabled"));
+    if (selectResults.checked && new Set(boxes.map(box => box.dataset.siteScope)).size > 1) {
+      selectResults.checked = false;
+      filterToggle.setAttribute("aria-expanded", "true");
+      showToast("请先筛选一个板块，或勾选一张卡片，再全选同板块的结果。", true);
+      return;
+    }
+    for (const box of boxes) {
+      if (selectResults.checked) selectedIds.add(box.value);
+      else selectedIds.delete(box.value);
+    }
     updateSelection();
   });
   moveTarget.addEventListener("change", () => moveSelected.disabled = !moveTarget.value);
@@ -823,7 +857,10 @@
     const sites = selectedSites().filter(site => siteCategory(site) !== target);
     if (!sites.length || !target) return;
     const scope = siteScope(sites[0]);
-    if (!(await confirmAction("移动卡片", `确定将 ${sites.length} 张卡片移到「${moveTarget.selectedOptions[0].text}」？`))) return;
+    const visibleIds = new Set(filteredSites().map(site => site.id));
+    const outside = sites.filter(site => !visibleIds.has(site.id)).length;
+    const warning = outside ? `其中 ${outside} 张不在当前结果中。` : "";
+    if (!(await confirmAction("移动卡片", `${warning}确定将 ${sites.length} 张卡片移到「${moveTarget.selectedOptions[0].text}」？`))) return;
     try {
       await api("/api/admin/sites/move", { method: "POST", body: { scope, target, ids: sites.map(site => site.id) } });
       await loadData();
@@ -834,6 +871,7 @@
   function renderSites() {
     syncSiteFilters();
     const sites = filteredSites();
+    clearSearch.hidden = !siteSearch.value;
     const activeFilters = document.querySelectorAll('#site-filters select:not([hidden])');
     const count = Array.from(activeFilters).filter(control => control.value !== "all").length;
     document.querySelector(".filter-toggle span").textContent = count ? `筛选 · ${count}` : "筛选";
@@ -855,8 +893,15 @@
       checkbox.value = site.id;
       checkbox.dataset.selectSite = "";
       checkbox.setAttribute("aria-label", "选择 " + site.name);
-      checkbox.addEventListener("change", updateSelection);
-      siteWrap.append(checkbox, iconWrap, copy);
+      checkbox.dataset.siteScope = siteScope(site);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) selectedIds.add(site.id);
+        else selectedIds.delete(site.id);
+        updateSelection();
+      });
+      const hitArea = createElement("label", "site-select");
+      hitArea.append(checkbox);
+      siteWrap.append(hitArea, iconWrap, copy);
       siteCell.appendChild(siteWrap);
 
       const categoryCell = document.createElement("td");
@@ -897,6 +942,7 @@
   const scopeControl = document.querySelector("[data-category-scope]");
   function setCategoryScope(scope) {
     state.categoryScope = ["private", "world"].includes(scope) ? scope : "public";
+    revealResults(scopeControl.parentElement);
     renderCategories();
   }
 
@@ -1393,6 +1439,8 @@
   }
 
   function renderAll() {
+    selectedIds.clear();
+    moveTarget.value = "";
     renderStats();
     refreshCategoryControls();
     renderSites();
@@ -1456,11 +1504,140 @@
     filterToggle.setAttribute("aria-expanded", String(filterToggle.getAttribute("aria-expanded") !== "true"));
   });
 
-  document.querySelectorAll("[data-jump]").forEach(button => button.addEventListener("click", () => {
+  const mobile = window.matchMedia("(max-width: 980px)");
+  const motion = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  const jumps = document.querySelector(".settings-jumps");
+  const jumpButtons = Array.from(jumps.querySelectorAll("[data-jump]"));
+  const sections = jumpButtons.map(button => document.getElementById(button.dataset.jump));
+  const header = document.querySelector(".admin-header");
+  const backTop = document.querySelector(".back-to-top");
+  const toolbar = document.querySelector(".filter-toolbar");
+  const viewport = window.visualViewport;
+  let frame = 0;
+  let pinnedTarget = null;
+  let activeJump = null;
+
+  function revealResults(bar) {
+    if (!mobile.matches || !bar.offsetHeight) return;
+    // The sticky rectangle no longer reports the original top of the toolbar.
+    const panel = bar.closest("[data-panel]");
+    if (panel.getBoundingClientRect().top < 0) {
+      panel.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }
+  function refreshResults() {
+    renderSites();
+    revealResults(toolbar);
+  }
+  clearSearch.addEventListener("click", () => {
+    siteSearch.value = "";
+    refreshResults();
+    siteSearch.focus({ preventScroll: true });
+  });
+  document.querySelector("[data-reset-filters]").addEventListener("click", () => {
+    document.querySelectorAll("#site-filters select").forEach(field => field.value = "all");
+    selectedIds.clear();
+    filterToggle.setAttribute("aria-expanded", "false");
+    refreshResults();
+  });
+
+  function highlightJump(button, recenter = false) {
+    if (!recenter && activeJump === button) return;
+    activeJump?.removeAttribute("aria-current");
+    activeJump = button;
+    button.setAttribute("aria-current", "location");
+    const left = button.offsetLeft + (button.offsetWidth - jumps.clientWidth) / 2;
+    jumps.scrollTo({ left, behavior: motion() });
+  }
+
+  function scheduleMobileLayout() {
+    if (!frame) frame = requestAnimationFrame(updateMobileLayout);
+  }
+
+  function updateMobileLayout() {
+    frame = 0;
+    if (!mobile.matches) {
+      backTop.hidden = true;
+      activeJump?.removeAttribute("aria-current");
+      activeJump = pinnedTarget = null;
+      root.classList.remove("keyboard-open");
+      return;
+    }
+    const height = viewport?.height || innerHeight;
+    const top = header.offsetHeight + navigation.offsetHeight;
+    const editing = document.activeElement?.matches("input:not([type=checkbox],[type=radio]), textarea");
+    const keyboard = editing && (innerHeight - height > 100 || height < 480);
+    root.classList.toggle("keyboard-open", Boolean(keyboard));
+    root.style.setProperty("--admin-head", header.offsetHeight + "px");
+    root.style.setProperty("--admin-nav", top + "px");
+    root.style.setProperty("--admin-view", height + "px");
+    root.style.setProperty("--admin-offset", (viewport?.offsetTop || 0) + "px");
+    root.style.setProperty("--selection-height", selectionActions.offsetHeight + "px");
+    backTop.hidden = !navigation.offsetHeight || scrollY < height || editing ||
+      !selectionActions.hidden || Boolean(document.querySelector("dialog[open]"));
+    if (jumps.offsetHeight) {
+      const anchor = top + jumps.offsetHeight + 14;
+      const atEnd = scrollY + innerHeight >= root.scrollHeight - 2;
+      const tops = sections.map(section => section.getBoundingClientRect().top);
+      const index = adminCore.activeSection(tops, anchor, atEnd);
+      highlightJump(pinnedTarget || jumpButtons[index]);
+    } else {
+      activeJump?.removeAttribute("aria-current");
+      activeJump = pinnedTarget = null;
+    }
+  }
+
+  function followScroll() { pinnedTarget = null; }
+  for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+    window.addEventListener(event, followScroll, { passive: true });
+  }
+  window.addEventListener("scroll", scheduleMobileLayout, { passive: true });
+  window.addEventListener("resize", adjustEditor);
+  viewport?.addEventListener("scroll", scheduleMobileLayout);
+  function keepFieldInView() {
+    const field = document.activeElement;
+    if (!mobile.matches || !field?.matches("input, textarea, select")) return;
+    const scroller = field.closest(".dialog-scroll");
+    const rect = field.getBoundingClientRect();
+    if (scroller) {
+      const area = scroller.getBoundingClientRect();
+      if (rect.top < area.top || rect.height > area.height) scroller.scrollTop += rect.top - area.top - 8;
+      else if (rect.bottom > area.bottom) scroller.scrollTop += rect.bottom - area.bottom + 8;
+    } else if (field.closest(".settings-card")) {
+      const top = jumps.getBoundingClientRect().bottom + 10;
+      const bottom = (viewport?.height || innerHeight) + (viewport?.offsetTop || 0) - 10;
+      if (rect.top < top) window.scrollBy(0, rect.top - top);
+      else if (rect.bottom > bottom) window.scrollBy(0, Math.min(rect.top - top, rect.bottom - bottom));
+    }
+  }
+  function adjustEditor() {
+    scheduleMobileLayout();
+    requestAnimationFrame(keepFieldInView);
+  }
+  viewport?.addEventListener("resize", adjustEditor);
+  document.addEventListener("focusin", adjustEditor);
+  for (const event of ["focusout", "close"]) document.addEventListener(event, scheduleMobileLayout, true);
+  if ("ResizeObserver" in window) {
+    const editorObserver = new ResizeObserver(() => {
+      if (document.activeElement?.closest(".dialog-scroll")) keepFieldInView();
+    });
+    document.querySelectorAll(".dialog-scroll").forEach(node => editorObserver.observe(node));
+    const mobileObserver = new ResizeObserver(scheduleMobileLayout);
+    for (const node of [header, navigation, jumps, selectionActions]) mobileObserver.observe(node);
+  }
+  backTop.addEventListener("click", () => {
+    followScroll();
+    window.scrollTo({ top: 0, behavior: motion() });
+  });
+  jumpButtons.forEach(button => button.addEventListener("click", () => {
+    if (mobile.matches) {
+      pinnedTarget = button;
+      highlightJump(button, true);
+    }
     const section = document.getElementById(button.dataset.jump);
     section.tabIndex = -1;
     section.focus({ preventScroll: true });
-    section.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    section.scrollIntoView({ block: "start", behavior: motion() });
   }));
 
   async function selectTab(tabId) {
@@ -1476,7 +1653,13 @@
       else button.removeAttribute("aria-current");
     });
     positionSelection();
-    if (currentTab !== tabId) window.scrollTo(0, 0);
+    if (currentTab !== tabId) {
+      followScroll();
+      clearSelection();
+      filterToggle.setAttribute("aria-expanded", "false");
+      window.scrollTo(0, 0);
+    }
+    scheduleMobileLayout();
     document.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== tabId; });
     document.querySelector("[data-add-site]").hidden = tabId !== "sites";
     document.querySelector("[data-batch-add]").hidden = tabId !== "sites";
@@ -1547,7 +1730,7 @@
     syncDialogScrollLock();
     setFormBaseline(siteForm);
     updateCardPreview();
-    window.setTimeout(() => fields.name.focus(), 0);
+    if (!mobile.matches) window.setTimeout(() => fields.name.focus(), 0);
   }
 
   function buttonConfigs(fields) {
@@ -1729,7 +1912,7 @@
     batchDialog.showModal();
     syncDialogScrollLock();
     setFormBaseline(batchForm);
-    window.setTimeout(() => batchForm.elements.json.focus(), 0);
+    if (!mobile.matches) window.setTimeout(() => batchForm.elements.json.focus(), 0);
   }
 
   function parseBatchInput() {
@@ -1976,7 +2159,7 @@
     previewCategoryIcon();
     syncDialogScrollLock();
     setFormBaseline(categoryForm);
-    window.setTimeout(() => fields.name.focus(), 0);
+    if (!mobile.matches) window.setTimeout(() => fields.name.focus(), 0);
   }
 
   function categoryEndpoint(id) {
@@ -2281,7 +2464,10 @@
   document.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => requestDialogClose(button.closest("dialog"))));
   ["data-site-search", "data-site-category-filter", "data-site-visibility-filter", "data-site-private-type-filter", "data-site-region-filter", "data-site-status-filter", "data-site-maintenance-filter"].forEach((attribute) => {
     const control = document.querySelector(`[${attribute}]`);
-    control?.addEventListener(control.matches("input") ? "input" : "change", renderSites);
+    control?.addEventListener(control.matches("input") ? "input" : "change", () => {
+      if (control.hasAttribute("data-site-visibility-filter")) selectedIds.clear();
+      refreshResults();
+    });
   });
   siteForm?.addEventListener("submit", saveSite);
   batchForm?.addEventListener("submit", saveBatchSites);
