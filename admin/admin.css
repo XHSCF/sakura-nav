@@ -925,9 +925,8 @@ button.category-count:hover { text-decoration: underline; }
   --panel-shadow: 0 6px 24px #05061122;
 }
 body {
-  --workspace-background: radial-gradient(ellipse 55% 380px at 15% 0, var(--bloom), transparent),
+  background: radial-gradient(ellipse 55% 380px at 15% 0, var(--bloom), transparent),
               radial-gradient(ellipse 65% 430px at 86% 0, var(--mist), transparent), var(--bg);
-  background: var(--workspace-background);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 .login-page { min-height: 100dvh; background: radial-gradient(ellipse at 85% 105%, var(--bloom), transparent 55%); }
@@ -946,9 +945,16 @@ body {
 .admin-brand img { box-sizing: content-box; padding: 4px; border-radius: 10px; background: color-mix(in srgb, var(--bloom) 55%, var(--surface)); }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .admin-header, .admin-sidebar {
-    background: color-mix(in srgb, var(--surface) 72%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
-    backdrop-filter: blur(20px) saturate(140%);
+    background: rgba(250,250,252,.48);
+    -webkit-backdrop-filter: blur(20px) saturate(155%);
+    backdrop-filter: blur(20px) saturate(155%);
+  }
+  :where([data-theme="dark"]) :is(.admin-header,.admin-sidebar) { background: rgba(15,16,21,.55); }
+  @media (max-width: 768px) {
+    .admin-header, .admin-sidebar {
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
+      backdrop-filter: blur(16px) saturate(140%);
+    }
   }
 }
 .admin-sidebar { isolation: isolate; }
@@ -1075,28 +1081,24 @@ dialog .toast { bottom: 88px; }
 .audit-item[data-action=delete] .audit-icon { color: var(--danger); background: #ea566512; }
 .audit-item[data-action=create] .audit-icon { color: #139d8f; background: #139d8f18; }
 .audit-item[data-action=restore] .audit-icon { color: #a07be1; background: #a07be118; }
-.settings-jumps { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 5px; padding: 5px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
-.settings-jumps button { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 10px; font-size: 13px; font-weight: 650; border: 0; border-radius: 24px; background: transparent; transition: background .18s; }
-.settings-jumps button:hover, .settings-jumps button:focus-visible { background: var(--primary-soft); color: var(--primary-strong); }
+/* Match the public category shell. Only the rounded track paints over scrolling cards. */
 .settings-grid {
-  --toolbar-gap: 10px;
-  --settings-offset: calc(var(--admin-nav, 68px) + var(--toolbar-gap) + var(--jump-height, 48px) + 12px);
+  --jump-gap: 6px;
+  --summary-gap: 8px;
+  --settings-offset: calc(var(--admin-nav, 68px) + var(--jump-gap) + var(--jump-height, 42px) + 10px);
 }
 .settings-dock {
-  min-width: 0; position: sticky; top: var(--admin-nav, 68px); z-index: 9;
-  padding: var(--toolbar-gap) 0 12px;
-  margin-bottom: -16px; /* Replace the settings grid gap with opaque padding. */
+  position: sticky; top: var(--admin-nav, 68px); z-index: 9;
+  width: min(100%, 1040px); min-width: 0; justify-self: center;
+  padding-top: var(--jump-gap); margin-bottom: calc(var(--summary-gap) - 16px);
+  pointer-events: none;
 }
-/* Match the page gradient only while cards slide behind the dock. */
-.settings-dock.is-pinned {
-  background: var(--workspace-background);
-  background-size: var(--page-width,100vw) 430px;
-  background-position: var(--gradient-x) var(--gradient-y);
-  background-repeat: no-repeat;
-}
-.settings-jumps button[aria-current] { background: var(--primary-soft); color: var(--primary-strong); }
+.settings-dock .category-track { pointer-events: auto; }
 .settings-card, .settings-card :is(input,textarea,select) { scroll-margin-top: var(--settings-offset); }
+/* The first row uses the natural gap below the track, before it sticks. */
+.settings-grid #notice { scroll-margin-top: calc(var(--settings-offset) - 10px + var(--summary-gap)); }
 @media (min-width: 981px) {
+  .settings-grid #entry-notice { scroll-margin-top: calc(var(--settings-offset) - 10px + var(--summary-gap)); }
   .settings-grid > .settings-card { align-self: stretch; }
   .collection-settings-card .form-grid { flex: 1; align-content: start; }
   #backup { display: flex; flex-direction: column; }
@@ -1177,8 +1179,6 @@ dialog .toast { bottom: 88px; }
   .category-admin-item .row-actions { justify-content: flex-end; }
   .row-actions .table-action { width: 40px; min-height: 40px; }
   .category-admin-copy span { overflow-wrap: anywhere; }
-  .settings-jumps { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 2px; }
-  .settings-jumps button { padding: 10px 4px; font-size: 12px; }
   .radio-options label > span:not(.date-control) { font-size: 12px; }
   .analytics-privacy-actions .analytics-clear-button { margin-left: 0; }
   .analytics-heading { align-items: stretch; }
@@ -1283,17 +1283,6 @@ dialog .toast { bottom: 88px; }
     content: ""; position: absolute; inset: auto 0 100%; height: var(--toolbar-gap);
     background: var(--surface-solid); pointer-events: none;
   }
-  .settings-jumps {
-    position: relative; height: 48px; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
-    padding: 3px; gap: 3px; border-radius: 24px; box-shadow: var(--panel-shadow);
-  }
-  .settings-jumps::-webkit-scrollbar { display: none; }
-  .settings-jumps button { flex: 1 0 auto; max-width: 80%; min-height: 40px; padding: 6px 12px; font-size: 13px; }
-  @supports (backdrop-filter: blur(16px)) and (background: color-mix(in srgb, white, transparent)) {
-    @media (prefers-reduced-transparency: no-preference) {
-      .settings-jumps { background: color-mix(in srgb,var(--surface-solid) 92%,transparent); backdrop-filter: blur(16px); }
-    }
-  }
   [data-panel=categories] > .panel-heading { flex-wrap: nowrap; gap: 6px; }
   [data-panel=categories] [data-add-category] { min-width: 44px; min-height: 44px; }
   .category-scope { flex: 1; }
@@ -1372,6 +1361,226 @@ dialog .toast { bottom: 88px; }
 @media (hover: none) {
   .admin-app button, .admin-dialog button { -webkit-tap-highlight-color: transparent; }
   .admin-app button:active, .admin-dialog button:active { filter: brightness(.9); }
-  .settings-jumps button:not([aria-current]):hover { background: transparent; color: var(--text); }
   .row-actions .table-action:not(:active):hover { background: var(--surface-soft); color: var(--muted); }
+}
+
+/* Same track, controls and sliding indicator as assets/css/sakura.css. */
+.category-track {
+  --category-track-bg: rgba(255, 255, 255, 0.76);
+  --category-track-bg-fallback: #ffffff;
+  --category-track-border: rgba(37, 35, 56, 0.075);
+  --category-track-shadow: 0 4px 16px rgba(37, 35, 56, 0.035);
+  --category-selected-bg: color-mix(in srgb, var(--primary) 10%, var(--surface-solid));
+  --category-selected-border: transparent;
+}
+[data-theme="dark"] .category-track {
+  --card-bg: #16181f;
+  --category-track-bg: rgba(22, 24, 31, 0.80);
+  --category-track-bg-fallback: #1c1c1e;
+  --category-track-border: rgba(255, 255, 255, 0.09);
+  --category-track-shadow: 0 5px 16px rgba(0, 0, 0, 0.10);
+  --category-selected-bg: color-mix(in srgb, var(--primary) 18%, var(--card-bg));
+  --category-selected-border: transparent;
+}
+.category-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.category-bar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.category-bar::-webkit-scrollbar {
+  display: none;
+}
+
+
+.filter-chip {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  transition: color 200ms ease, background-color 200ms ease;
+}
+.category-track {
+  position: relative;
+  isolation: isolate;
+  --track-height: 42px;
+  --track-edge: 3px;
+  --hit-extension: 0px;
+  width: 100%;
+  min-width: 0;
+  padding-inline: calc(var(--track-edge) - 1px);
+  border: 1px solid var(--category-track-border);
+  border-radius: 999px;
+  background: var(--category-track-bg);
+  box-shadow: var(--category-track-shadow);
+  backdrop-filter: blur(26px) saturate(115%);
+  -webkit-backdrop-filter: blur(26px) saturate(115%);
+}
+
+@media (pointer: coarse) {
+  .category-track {
+    /* Extend touch targets into the gap without increasing the visible height. */
+    --hit-extension: calc((46px - var(--track-height)) / 2);
+  }
+}
+
+.category-bar {
+  position: relative;
+  isolation: isolate;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  margin-block: calc(0px - var(--hit-extension));
+  gap: 4px;
+  border-radius: 999px;
+  overscroll-behavior-inline: contain;
+}
+
+.category-bar .filter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* The inset belongs to the indicator. Keep the full track interior tappable. */
+  min-height: calc(var(--track-height) - 2px + 2 * var(--hit-extension));
+  padding: calc(2px + var(--hit-extension)) 11px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .category-bar .filter-chip {
+    flex: 1 1 0;
+    min-width: max-content;
+    padding-inline: 6px;
+  }
+}
+.indicator-viewport {
+  position: absolute;
+  inset: calc(var(--track-edge) - 1px);
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.segmented-indicator {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--segmented-indicator-width, 0px);
+  border: 1px solid var(--category-selected-border);
+  border-radius: 999px;
+  background: var(--category-selected-bg);
+  box-shadow: none;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(var(--segmented-indicator-x, 0px), 0, 0);
+  transition:
+    width 240ms cubic-bezier(0.2, 0.8, 0.25, 1),
+    transform 240ms cubic-bezier(0.2, 0.8, 0.25, 1),
+    opacity 120ms ease;
+}
+
+.has-segmented-indicator .segmented-indicator {
+  opacity: 1;
+}
+
+.segmented-indicator.is-snapping {
+  transition: none;
+}
+
+.category-bar .filter-chip {
+  position: relative;
+  z-index: 1;
+  border-color: transparent;
+  color: color-mix(in srgb, var(--text) 76%, var(--muted));
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .category-bar .filter-chip:hover {
+    color: var(--text);
+  }
+  /* Match the sliding indicator without shrinking the button's hit area. */
+  .category-bar .filter-chip::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--track-edge) - 2px + var(--hit-extension)) 0;
+    border-radius: inherit;
+    pointer-events: none;
+    transition: background-color 200ms ease;
+  }
+  .category-bar .filter-chip:first-child::before { left: -1px; }
+  .category-bar .filter-chip:last-child::before { right: -1px; }
+  .category-bar .filter-chip:not(.is-active):hover::before {
+    background: rgba(128, 128, 128, .1);
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+  }
+  .category-bar .filter-chip:not(.is-active):active::before {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+  }
+}
+
+.category-bar .filter-chip.is-active,
+.category-bar .filter-chip[aria-pressed="true"] {
+  color: var(--primary-strong);
+  color: color-mix(in srgb, var(--primary-strong) 85%, var(--text));
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Keep the sliding indicator as the only selection background on touch. */
+.category-bar .filter-chip:active {
+  color: var(--primary-strong);
+}
+
+.category-bar .filter-chip:focus-visible {
+  outline: 2px solid var(--primary-strong);
+  outline-offset: -2px;
+}
+
+.category-bar .filter-chip { font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.6; -webkit-tap-highlight-color: transparent; }
+@media (max-width: 768px) {
+  .settings-grid { grid-template-columns: minmax(0, 1fr); --jump-gap: 4px; --summary-gap: 6px; }
+  .settings-dock { width: calc(100vw - 32px); }
+  .category-track { --track-height: 36px; }
+  .category-bar {
+    gap: 2px;
+    scroll-snap-type: x proximity;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .category-bar .filter-chip {
+    padding-inline: 6px;
+    scroll-snap-align: center;
+  }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  .category-track { --track-height: 38px; }
+}
+@media (max-width: 470px) {
+  .settings-grid { --summary-gap: 4px; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .category-track { background: var(--category-track-bg-fallback); }
+}
+@supports not (color: color-mix(in srgb, white, black)) {
+  .segmented-indicator { background: var(--primary-soft); }
+  .category-bar .filter-chip { color: var(--text); }
+  .category-bar .filter-chip.is-active { color: var(--primary-strong); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .category-track { background: var(--category-track-bg-fallback); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .segmented-indicator, .category-bar .filter-chip { transition: none; }
 }

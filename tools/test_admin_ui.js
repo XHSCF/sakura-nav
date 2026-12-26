@@ -24,6 +24,18 @@ test("two-column settings keep the selected card and default to the first card o
   assert.equal(adminCore.activeSection(tops, 160, true, 5), 5);
 });
 
+test("settings use the home glass track and leave its sticky wrapper transparent", () => {
+  const home = fs.readFileSync(path.join(root, "assets/css/sakura.css"), "utf8");
+  const css = fs.readFileSync(path.join(root, "admin/admin.css"), "utf8");
+  for (const pattern of [/--track-height: \d+px/g, /--category-track-(?:bg|border|shadow): [^;]+;/g]) {
+    assert.deepEqual(css.match(pattern), home.match(pattern));
+  }
+  assert.match(css, /\.category-track\s*\{[^}]*backdrop-filter: blur\(26px\) saturate\(115%\)/);
+  assert.doesNotMatch(css, /\.settings-dock(?:\.is-pinned)?\s*\{[^}]*background/);
+  assert.match(css, /\.settings-dock\s*\{[^}]*pointer-events: none/);
+  assert.match(css, /\.settings-dock \.category-track\s*\{ pointer-events: auto/);
+});
+
 test("category picker lists exactly the installed Font Awesome Solid classes", () => {
   const read = file => fs.readFileSync(path.join(root, file), "utf8");
   const font = read("assets/fontawesome-5.15.4/webfonts/fa-solid-900.svg");

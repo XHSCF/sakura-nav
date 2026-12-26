@@ -1507,7 +1507,8 @@
   const mobile = window.matchMedia("(max-width: 980px)");
   const motion = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
   const jumps = document.querySelector(".settings-jumps");
-  const dock = jumps.closest(".settings-dock");
+  const settingsGrid = jumps.closest(".settings-grid");
+  const indicator = settingsGrid.querySelector(".segmented-indicator");
   const jumpButtons = Array.from(jumps.querySelectorAll("[data-jump]"));
   const sections = jumpButtons.map(button => document.getElementById(button.dataset.jump));
   const header = document.querySelector(".admin-header");
@@ -1542,14 +1543,39 @@
     refreshResults();
   });
 
+  function positionJump(animate = false) {
+    if (!activeJump?.offsetWidth) return;
+    const chip = activeJump.getBoundingClientRect();
+    const viewport = indicator.parentElement.getBoundingClientRect();
+    const left = chip.left - viewport.left + jumps.scrollLeft;
+    const start = activeJump === jumpButtons[0] ? 0 : left + 1;
+    const edge = jumps.getBoundingClientRect().left - viewport.left;
+    const end = left + chip.width + (activeJump === jumpButtons[jumpButtons.length - 1] ? edge : -1);
+    indicator.classList.toggle("is-snapping", !animate);
+    indicator.style.left = -jumps.scrollLeft + "px";
+    indicator.style.setProperty("--segmented-indicator-x", start + "px");
+    indicator.style.setProperty("--segmented-indicator-width", (end - start) + "px");
+    if (!animate) {
+      void indicator.offsetWidth;
+      indicator.classList.remove("is-snapping");
+    }
+    const target = activeJump.offsetLeft + (activeJump.offsetWidth - jumps.clientWidth) / 2;
+    jumps.scrollTo({ left: target, behavior: animate ? motion() : "instant" });
+  }
+  jumps.addEventListener("scroll", () => {
+    indicator.style.left = -jumps.scrollLeft + "px";
+  }, { passive: true });
+
   function highlightJump(button, recenter = false) {
     if (!recenter && activeJump === button) return;
+    const animate = Boolean(activeJump);
     activeJump?.removeAttribute("aria-current");
+    activeJump?.classList.remove("is-active");
     activeJump = button;
     button.setAttribute("aria-current", "location");
-    if (!mobile.matches) return;
-    const left = button.offsetLeft + (button.offsetWidth - jumps.clientWidth) / 2;
-    jumps.scrollTo({ left, behavior: motion() });
+    button.classList.add("is-active");
+    positionJump(animate);
+    settingsGrid.classList.add("has-segmented-indicator");
   }
 
   function scheduleMobileLayout() {
@@ -1560,7 +1586,7 @@
     frame = 0;
     const top = header.offsetHeight + (mobile.matches ? navigation.offsetHeight : 0);
     root.style.setProperty("--admin-nav", top + "px");
-    updateSettingsNavigation(top);
+    updateSettingsNavigation();
     if (!mobile.matches) {
       backTop.hidden = true;
       root.classList.remove("keyboard-open");
@@ -1578,30 +1604,24 @@
       !selectionActions.hidden || Boolean(document.querySelector("dialog[open]"));
   }
 
-  function updateSettingsNavigation(top) {
+  function updateSettingsNavigation() {
     if (jumps.offsetHeight) {
-      dock.parentElement.style.setProperty("--jump-height", jumps.offsetHeight + "px");
-      const pinned = dock.parentElement.getBoundingClientRect().top < top;
-      dock.classList.toggle("is-pinned", pinned);
-      if (pinned) {
-        dock.style.setProperty("--page-width", root.clientWidth + "px");
-        dock.style.setProperty("--gradient-x", -dock.getBoundingClientRect().left + "px");
-        const y = -Math.min(430, scrollY + top) + "px";
-        if (dock.style.getPropertyValue("--gradient-y") !== y) dock.style.setProperty("--gradient-y", y);
-      }
-      const anchor = parseFloat(getComputedStyle(sections[0]).scrollMarginTop) + 2;
+      settingsGrid.style.setProperty("--jump-height", jumps.parentElement.offsetHeight + "px");
+      const anchor = jumps.parentElement.getBoundingClientRect().bottom + 12;
       const atEnd = scrollY + innerHeight >= root.scrollHeight - 2;
       const tops = sections.map(section => section.getBoundingClientRect().top);
       const index = adminCore.activeSection(tops, anchor, atEnd, jumpButtons.indexOf(activeJump));
       highlightJump(pinnedTarget || jumpButtons[index]);
     } else {
       activeJump?.removeAttribute("aria-current");
+      activeJump?.classList.remove("is-active");
+      settingsGrid.classList.remove("has-segmented-indicator");
       activeJump = pinnedTarget = null;
     }
   }
 
   function followScroll() { pinnedTarget = null; }
-  dock.parentElement.addEventListener("focusin", event => {
+  settingsGrid.addEventListener("focusin", event => {
     const index = sections.indexOf(event.target.closest(".settings-card"));
     if (index >= 0 && !mobile.matches) highlightJump(jumpButtons[index]);
   });
@@ -1621,7 +1641,7 @@
       if (rect.top < area.top || rect.height > area.height) scroller.scrollTop += rect.top - area.top - 8;
       else if (rect.bottom > area.bottom) scroller.scrollTop += rect.bottom - area.bottom + 8;
     } else if (field.closest(".settings-card")) {
-      const top = jumps.getBoundingClientRect().bottom + 12;
+      const top = jumps.parentElement.getBoundingClientRect().bottom + 10;
       const bottom = (viewport?.height || innerHeight) + (viewport?.offsetTop || 0) - 10;
       if (rect.top < top) window.scrollBy(0, rect.top - top);
       else if (rect.bottom > bottom) window.scrollBy(0, Math.min(rect.top - top, rect.bottom - bottom));
@@ -1639,6 +1659,8 @@
       if (document.activeElement?.closest(".dialog-scroll")) keepFieldInView();
     });
     document.querySelectorAll(".dialog-scroll").forEach(node => editorObserver.observe(node));
+    const jumpObserver = new ResizeObserver(() => positionJump());
+    for (const node of [jumps, ...jumpButtons]) jumpObserver.observe(node);
     const mobileObserver = new ResizeObserver(scheduleMobileLayout);
     for (const node of [header, navigation, jumps, selectionActions]) mobileObserver.observe(node);
   }
