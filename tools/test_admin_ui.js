@@ -36,6 +36,17 @@ test("settings use the home glass track and leave its sticky wrapper transparent
   assert.match(css, /\.settings-dock \.category-track\s*\{ pointer-events: auto/);
 });
 
+test("list tools precede their own panels and leave the surrounding gaps interactive", () => {
+  const html = fs.readFileSync(path.join(root, "admin/index.html"), "utf8");
+  const css = fs.readFileSync(path.join(root, "admin/admin.css"), "utf8");
+  for (const [id, tools] of [["sites", "filter-toolbar"], ["categories", "category-tools"], ["analytics", "analytics-controls"]]) {
+    const page = html.split(`data-panel="${id}"`)[1].split('data-panel="')[0];
+    assert.ok(page.indexOf(tools) >= 0 && page.indexOf(tools) < page.indexOf('class="admin-panel'));
+  }
+  assert.match(css, /\.page-tools\s*\{[^}]*position: sticky;[^}]*justify-content: center;[^}]*pointer-events: none;/);
+  assert.doesNotMatch(css, /\.(filter-toolbar|analytics-controls|category-tools)::before/);
+});
+
 test("category picker lists exactly the installed Font Awesome Solid classes", () => {
   const read = file => fs.readFileSync(path.join(root, file), "utf8");
   const font = read("assets/fontawesome-5.15.4/webfonts/fa-solid-900.svg");

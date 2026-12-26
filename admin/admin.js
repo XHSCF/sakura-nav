@@ -841,7 +841,7 @@
     const boxes = Array.from(document.querySelectorAll("[data-select-site]:enabled"));
     if (selectResults.checked && new Set(boxes.map(box => box.dataset.siteScope)).size > 1) {
       selectResults.checked = false;
-      filterToggle.setAttribute("aria-expanded", "true");
+      if (filterToggle.offsetWidth) filterToggle.setAttribute("aria-expanded", "true");
       showToast("请先筛选一个板块，或勾选一张卡片，再全选同板块的结果。", true);
       return;
     }
@@ -875,6 +875,12 @@
     const activeFilters = document.querySelectorAll('#site-filters select:not([hidden])');
     const count = Array.from(activeFilters).filter(control => control.value !== "all").length;
     document.querySelector(".filter-toggle span").textContent = count ? `筛选 · ${count}` : "筛选";
+    filterToggle.classList.toggle("has-filters", count > 0);
+    document.querySelector("[data-reset-filters]").hidden = !count;
+    activeFilters.forEach(field => {
+      field.classList.toggle("has-filters", field.value !== "all");
+      field.title = field.selectedOptions[0]?.text || "";
+    });
     const body = document.querySelector("[data-sites-table]");
     const empty = document.querySelector("[data-sites-empty]");
     body.replaceChildren();
@@ -966,7 +972,6 @@
     document.querySelector(scope === "public" ? "[data-site-category-filter]" : "[data-site-private-type-filter]").value = id;
     renderSites();
     selectTab("sites");
-    filterToggle.setAttribute("aria-expanded", "true");
   }
 
   function renderCategories() {
@@ -976,7 +981,11 @@
       button.setAttribute("aria-pressed", String(button.dataset.scope === state.categoryScope));
       const id = categoryScopeId(button.dataset.scope);
       const label = button.querySelector("[data-scope-name]");
-      if (label) label.textContent = collectionName(id);
+      if (label) {
+        label.textContent = collectionName(id);
+        button.title = label.textContent;
+        button.querySelector("i").replaceWith(icon(hiddenCollectionById(id)?.icon || (id === "new-world" ? "fa-door-open" : "fa-lock")));
+      }
       button.querySelector("[data-scope-count]").textContent = categoriesFor(id).filter(c => c.id !== "all").length;
     });
     document.querySelector("[data-category-help]").textContent = "点击数量查看卡片（含草稿）。前台自动隐藏空分类，删除前请先移走全部卡片。";
@@ -1504,6 +1513,23 @@
     filterToggle.setAttribute("aria-expanded", String(filterToggle.getAttribute("aria-expanded") !== "true"));
   });
 
+  function closeFilters() {
+    filterToggle.setAttribute("aria-expanded", "false");
+  }
+  document.addEventListener("pointerdown", event => {
+    if (!event.target.closest("#site-filters, .filter-toggle")) closeFilters();
+  });
+  document.addEventListener("focusin", event => {
+    if (!event.target.closest("#site-filters, .filter-toggle")) closeFilters();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && filterToggle.getAttribute("aria-expanded") === "true") {
+      closeFilters();
+      filterToggle.focus({ preventScroll: true });
+    }
+  });
+  window.matchMedia("(max-width: 1120px)").addEventListener("change", closeFilters);
+
   const mobile = window.matchMedia("(max-width: 980px)");
   const motion = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
   const jumps = document.querySelector(".settings-jumps");
@@ -1520,12 +1546,11 @@
   let activeJump = null;
 
   function revealResults(bar) {
-    if (!mobile.matches || !bar.offsetHeight) return;
-    // The sticky rectangle no longer reports the original top of the toolbar.
-    const panel = bar.closest("[data-panel]");
-    if (panel.getBoundingClientRect().top < 0) {
-      panel.scrollIntoView({ block: "start", behavior: "instant" });
-    }
+    if (!bar.offsetHeight) return;
+    const page = bar.closest("[data-panel]");
+    const offset = header.offsetHeight + (mobile.matches ? navigation.offsetHeight : 0);
+    const delta = page.getBoundingClientRect().top - offset;
+    if (delta < 0) window.scrollBy({ top: delta, behavior: "instant" });
   }
   function refreshResults() {
     renderSites();
@@ -1539,7 +1564,8 @@
   document.querySelector("[data-reset-filters]").addEventListener("click", () => {
     document.querySelectorAll("#site-filters select").forEach(field => field.value = "all");
     selectedIds.clear();
-    filterToggle.setAttribute("aria-expanded", "false");
+    closeFilters();
+    if (filterToggle.offsetWidth) filterToggle.focus({ preventScroll: true });
     refreshResults();
   });
 
@@ -2503,6 +2529,10 @@
     const control = document.querySelector(`[${attribute}]`);
     control?.addEventListener(control.matches("input") ? "input" : "change", () => {
       if (control.hasAttribute("data-site-visibility-filter")) selectedIds.clear();
+      if (control.matches("select") && filterToggle.offsetWidth) {
+        closeFilters();
+        filterToggle.focus({ preventScroll: true });
+      }
       refreshResults();
     });
   });
