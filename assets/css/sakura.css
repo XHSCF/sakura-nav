@@ -634,6 +634,62 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   display: grid;
 }
 
+/* Homepage controls keep a 44px target around the 40px glass disc. */
+.sakura-home .header-actions .icon-button {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -2px;
+  border: 0;
+  border-radius: 50%;
+  font-size: 16px;
+  color: var(--text);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.sakura-home .header-actions .icon-button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px;
+  border: 1px solid var(--disc-border, var(--line));
+  border-radius: 50%;
+  background: var(--disc-fill, var(--glass-bg-fallback));
+  box-shadow: 0 1px 4px #0000000a;
+}
+
+@supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
+  @media not all and (prefers-reduced-transparency: reduce) {
+    .sakura-home .header-actions .icon-button::before {
+      background: var(--disc-fill, var(--glass-control-bg));
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+  }
+}
+
+.sakura-home .header-actions .icon-button:is(:active, [aria-expanded="true"]) {
+  color: var(--primary-strong);
+  --disc-fill: var(--action-bg);
+  --disc-border: var(--primary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sakura-home .header-actions .icon-button:hover {
+    color: var(--primary-strong);
+    --disc-fill: var(--action-bg);
+    --disc-border: var(--primary);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sakura-home .header-actions .icon-button:active { transform: scale(.95); }
+}
+
+
 .hero {
   position: relative;
   overflow: hidden;
@@ -2401,7 +2457,7 @@ html:has(.entry-dialog[open]) { overflow: hidden; }
   .nav-link,
   .color-theme-panel,
   .color-theme-option,
-  .icon-button:not(.back-to-top),
+  body:not(.sakura-home) .icon-button:not(.back-to-top),
   .access-notice,
   .hidden-world-title-icon,
   .hidden-world-welcome,
