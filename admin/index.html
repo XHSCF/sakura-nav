@@ -11,6 +11,10 @@
   <link rel="stylesheet" href="./admin.css">
   <link rel="stylesheet" href="../assets/css/entry-notice.css">
   <script src="../assets/js/theme-init.js"></script>
+  <link rel="stylesheet" href="../assets/css/language.css">
+  <script src="../assets/js/language.js"></script>
+  <script src="../assets/js/lang-common.js"></script>
+  <script src="./lang-admin.js"></script>
 </head>
 <body>
   <main class="session-loading" data-session-loading role="status" aria-live="polite">
@@ -23,6 +27,7 @@
   </main>
 
   <main class="login-page" data-login-page hidden>
+    <div class="language-picker login-language"></div>
     <section class="login-card" aria-labelledby="login-title">
       <a class="admin-brand" href="../" aria-label="返回 SAKURA导航">
         <img src="../assets/images/icons/sakura-icon.png" alt="" width="42" height="42">
@@ -67,6 +72,7 @@
           <div class="color-theme-panel" id="admin-color-theme-panel" data-color-theme-panel role="radiogroup" aria-label="选择后台主题配色" hidden></div>
         </div>
         <button class="secondary-button admin-icon-button" type="button" data-theme-toggle aria-label="当前主题：跟随系统；点击切换到浅色模式" title="主题：跟随系统"><i class="fas fa-adjust" aria-hidden="true"></i></button>
+        <div class="language-picker"></div>
         <a class="secondary-button" href="../" target="_blank" rel="noopener" aria-label="查看前台"><i class="fas fa-external-link-alt" aria-hidden="true"></i><span>查看前台</span></a>
         <button class="secondary-button" type="button" data-logout aria-label="退出后台"><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span>退出</span></button>
       </div>
@@ -320,7 +326,7 @@
 
   <dialog class="admin-dialog site-dialog" data-site-dialog>
     <form class="dialog-card admin-form" autocomplete="off" data-site-form>
-      <header class="dialog-header"><div><span class="eyebrow">卡片编辑器</span><h2 data-site-dialog-title>添加卡片</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
+      <header class="dialog-header"><div><span class="eyebrow">卡片编辑器</span><h2 data-site-dialog-title>添加卡片</h2></div><div class="language-picker"></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll">
         <section class="form-section" aria-labelledby="site-basic-heading">
           <div class="form-section-heading"><h3 id="site-basic-heading">基本信息</h3><p>填写名称、稳定ID和两行内可完整显示的描述。</p></div>
@@ -391,7 +397,7 @@
 
   <dialog class="admin-dialog batch-dialog" data-batch-dialog>
     <form class="dialog-card admin-form" autocomplete="off" data-batch-form>
-      <header class="dialog-header"><div><span class="eyebrow">批量添加</span><h2>一次添加多张卡片</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
+      <header class="dialog-header"><div><span class="eyebrow">批量添加</span><h2>一次添加多张卡片</h2></div><div class="language-picker"></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll">
         <section class="form-section" aria-labelledby="batch-input-heading">
           <div class="form-section-heading"><h3 id="batch-input-heading">粘贴 JSON 数组</h3><p>每次最多 <span data-batch-limit>50</span> 张。系统会先在本地解析预览，再由服务器重新检查分类、重复项和字段组合。</p></div>
@@ -409,7 +415,7 @@
 
   <dialog class="admin-dialog" data-category-dialog>
     <form class="dialog-card small-dialog admin-form" autocomplete="off" data-category-form>
-      <header class="dialog-header"><div><span class="eyebrow">分类编辑器</span><h2 data-category-dialog-title>添加分类</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
+      <header class="dialog-header"><div><span class="eyebrow">分类编辑器</span><h2 data-category-dialog-title>添加分类</h2></div><div class="language-picker"></div><button class="icon-close" type="button" data-close-dialog aria-label="关闭"><i class="fas fa-times"></i></button></header>
       <div class="dialog-scroll form-grid">
         <label><span>分类名称</span><input name="name" maxlength="30" required></label>
         <label><span>分类 ID</span><input name="id" maxlength="64" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required><small>自动生成，创建后保持不变。</small></label>
@@ -456,5 +462,6 @@
   <script src="./admin-core.js" defer></script>
   <script src="../assets/js/entry-notice.js" defer></script>
   <script src="./admin.js" defer></script>
+  <script src="../assets/js/language-init.js"></script>
 </body>
 </html>

@@ -22,6 +22,7 @@
 
   // Preview and live access use the same DOM. Only the caller handles authorization.
   function show(notice, onDecision = () => {}) {
+    const { bind } = window.SakuraLanguage;
     const dialog = document.createElement("dialog");
     dialog.className = "entry-notice";
     dialog.setAttribute("aria-labelledby", "entry-notice-title");
@@ -36,7 +37,7 @@
     const panel = append(dialog, "div", "entry-notice-panel");
     const header = append(panel, "div", "entry-notice-header");
     const close = append(header, "button", "entry-notice-close", "×");
-    close.setAttribute("aria-label", "关闭");
+    bind(close, "关闭", "aria-label");
     if (notice.icon !== "none") {
       const emblem = append(header, "div", "entry-notice-icon");
       emblem.setAttribute("aria-hidden", "true");
@@ -63,7 +64,9 @@
     const observer = new ResizeObserver(updateHint);
     scroll.addEventListener("scroll", updateHint, { passive: true });
     const accept = append(actions, "button", "entry-notice-accept", notice.enter || "进入");
+    if (!notice.enter) bind(accept, "进入");
     const exit = append(actions, "button", "entry-notice-exit", notice.exit || "退出");
+    if (!notice.exit) bind(exit, "退出");
     const status = append(actions, "small", "");
     status.setAttribute("role", "status");
     let finished = false;
@@ -92,7 +95,7 @@
     accept.onclick = async () => {
       if (finished || accept.disabled) return;
       accept.disabled = true;
-      status.textContent = "正在进入…";
+      bind(status, "正在进入…");
       try {
         const next = await onDecision(true);
         if (finished) return;
@@ -100,7 +103,7 @@
         removeDialog();
         next?.();
       } catch {
-        if (!finished) status.textContent = "暂时无法进入，请退出后重新输入密码。";
+        if (!finished) bind(status, "暂时无法进入，请退出后重新输入密码。");
       }
     };
     document.body.append(dialog);

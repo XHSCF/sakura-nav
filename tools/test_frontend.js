@@ -345,6 +345,7 @@ test("menu unlock requires an open dialog, ignores duplicates and cancels stale 
   const requests = [];
   const sandbox = {
     AbortController,
+    bind(node, text) { node.textContent = text; },
     entryInput: { value: "example" },
     entryStatus: {},
     entryDialog: { open: false, close() { this.open = false; } },
@@ -715,7 +716,7 @@ test("search and categories use a compact Telegram-style hierarchy", () => {
   assert.match(application, /const visualGap = 10;[\s\S]*?visibleStickyHeight\(siteHeader\) \+ visibleStickyHeight\(categoryShell\) \+ visualGap;/s);
   assert.match(application, /createButton\(data\.allCategory\?\.name \|\| "全部站点",\s*"all",\s*"category",\s*data\.sites\.length,/);
   assert.match(application, /createButton\(category\.name,\s*category\.id,\s*"category",\s*count\)/);
-  assert.match(application, /countDescription\.className = "sr-only";[\s\S]*countDescription\.textContent = " 个网站";[\s\S]*countLabel\.appendChild\(countDescription\)/);
+  assert.match(application, /countDescription\.className = "sr-only";[\s\S]*bind\(countDescription, .*t\("个网站"\)\)\);[\s\S]*countLabel\.appendChild\(countDescription\)/);
   assert.doesNotMatch(application, /setAttribute\("aria-label", `\$\{label\}，\$\{count\} 个网站`\)/);
   assert.doesNotMatch(homepage, /data-category-scroll|category-scroll-button/);
   assert.doesNotMatch(stylesheet, /category-scroll-button/);
@@ -766,8 +767,8 @@ test("public pages share a compact non-repeating footer", () => {
     assert.match(page, /<footer class="site-footer">[\s\S]*?个人维护的轻量导航，无广告、无第三方统计。[\s\S]*?data-runtime-days>[\s\S]*?data-data-updated[\s\S]*?data-current-year/);
     assert.doesNotMatch(page, /footer-project-links|>skrto\.top<|>www\.skrto\.top<|纯静态 · 无广告 · 无第三方统计脚本/);
   });
-  assert.match(application, /node\.textContent = `已运行 \$\{runtimeDays\} 天`/);
-  assert.match(application, /value\.textContent = `数据更新于 \$\{year\}年\$\{Number\(month\)\}月\$\{Number\(day\)\}日`/);
+  assert.ok(application.includes('bind(node, () => t("已运行 {0} 天", runtimeDays)'));
+  assert.ok(application.includes('bind(value, () => t("数据更新于 {0}年{1}月{2}日", year, Number(month), Number(day)'));
   assert.match(stylesheet, /\.footer-compact\s*\{[^}]*max-width:\s*760px;/s);
   assert.match(stylesheet, /\.site-runtime\s*\{[^}]*min-height:\s*30px;[^}]*padding:\s*6px 10px;[^}]*border-radius:\s*999px;/s);
   assert.match(stylesheet, /\.footer-bottom\s*\{[^}]*width:\s*min\(100%, 640px\);[^}]*margin-top:\s*14px;[^}]*padding-top:\s*12px;/s);
@@ -795,7 +796,7 @@ test("restoring all sites does not focus the search input", () => {
 test("keyboard selection focuses card actions without opening the card", () => {
   const application = fs.readFileSync(path.join(repositoryRoot, "assets/js/sakura-app.js"), "utf8");
 
-  assert.match(application, /announceUtility\(`已选择 \$\{siteName\}，按 Enter 选择操作按钮`\)/);
+  assert.ok(application.includes('announceUtility(t("已选择 {0}，按 Enter 选择操作按钮", siteName))'));
   assert.match(application, /const firstAction = card\?\.querySelector\("\.site-card-action:not\(\.is-disabled\)"\)/);
   assert.match(application, /firstAction\.focus\(\)/);
   assert.doesNotMatch(application, /card\?\.querySelector\("\.site-card-link"\)\?\.click\(\)/);
@@ -821,7 +822,7 @@ test("the configured Android dual-link card renders only its two action links", 
     addedAt: "2026-07-19"
   });
   assert.match(application, /const cardBody = document\.createElement\("div"\)/);
-  assert.match(application, /cardActions\.forEach\(\(action\) =>/);
+  assert.match(application, /cardActions\.forEach\(\(action, index\) =>/);
   assert.match(application, /actionLink\.addEventListener\("click", \(\) => \{ trackVisit\(site\.id\); reportSiteClick\(site\.id\); \}\)/);
 
   const healthCheck = fs.readFileSync(path.join(repositoryRoot, "tools/check_links.py"), "utf8");

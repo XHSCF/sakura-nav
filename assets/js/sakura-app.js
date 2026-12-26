@@ -1,5 +1,7 @@
 (function () {
   "use strict";
+  const lang = window.SakuraLanguage;
+  const { t, bind } = lang;
 
   const core = window.SAKURA_CORE;
   if (!core) return;
@@ -70,8 +72,8 @@
     }
 
     document.querySelectorAll("[data-color-theme-toggle]").forEach((button) => {
-      button.setAttribute("aria-label", `当前配色：${selectedTheme.name}；点击选择其他配色`);
-      button.setAttribute("title", `配色：${selectedTheme.name}`);
+      bind(button, () => t("当前配色：{0}；点击选择其他配色", t(selectedTheme.name)), "aria-label");
+      bind(button, () => t("配色：{0}", t(selectedTheme.name)), "title");
     });
 
     document.querySelectorAll("[data-color-theme-option]").forEach((button) => {
@@ -100,8 +102,8 @@
         dark: { current: "深色模式", next: "跟随系统", icon: "fas fa-moon" }
       };
       const state = modes[validMode];
-      button.setAttribute("aria-label", `当前主题：${state.current}；点击切换到${state.next}`);
-      button.setAttribute("title", `主题：${state.current}`);
+      bind(button, () => t("当前主题：{0}；点击切换到{1}", t(state.current), t(state.next)), "aria-label");
+      bind(button, () => t("主题：{0}", t(state.current)), "title");
       const icon = button.querySelector("i");
       if (icon) icon.className = state.icon;
     });
@@ -139,6 +141,7 @@
         button.setAttribute("role", "radio");
         button.setAttribute("aria-checked", "false");
         button.innerHTML = `<span class="color-theme-swatch" style="--swatch: ${theme.color}" aria-hidden="true"></span><span>${theme.name}</span><i class="fas fa-check" aria-hidden="true" hidden></i>`;
+        bind(button.children[1], theme.name);
         button.addEventListener("click", () => {
           applyColorTheme(theme.id, true);
           closeColorThemePanel();
@@ -194,7 +197,7 @@
       if (!menuButton || !nav) return;
       nav.classList.remove("is-open");
       menuButton.setAttribute("aria-expanded", "false");
-      menuButton.setAttribute("aria-label", "打开导航菜单");
+      bind(menuButton, "打开导航菜单", "aria-label");
       document.body.classList.remove("menu-open");
     }
 
@@ -203,7 +206,7 @@
         const open = !nav.classList.contains("is-open");
         nav.classList.toggle("is-open", open);
         menuButton.setAttribute("aria-expanded", String(open));
-        menuButton.setAttribute("aria-label", open ? "关闭导航菜单" : "打开导航菜单");
+        bind(menuButton, open ? "关闭导航菜单" : "打开导航菜单", "aria-label");
         document.body.classList.toggle("menu-open", open);
       });
 
@@ -260,7 +263,7 @@
     const elapsed = Math.floor((todayDay - startDay) / 86400000) + 1;
     const runtimeDays = Number.isFinite(elapsed) ? Math.max(1, elapsed) : 1;
     document.querySelectorAll("[data-runtime-days]").forEach((node) => {
-      node.textContent = `已运行 ${runtimeDays} 天`;
+      bind(node, () => t("已运行 {0} 天", runtimeDays));
     });
 
     const latestDate = core.latestAddedDate(window.SAKURA_DATA?.sites);
@@ -271,7 +274,7 @@
       }
       const [, year, month, day] = latestDate.match(/^(\d{4})-(\d{2})-(\d{2})$/) || [];
       const value = item.querySelector("[data-data-updated-value]");
-      if (value) value.textContent = `数据更新于 ${year}年${Number(month)}月${Number(day)}日`;
+      if (value) bind(value, () => t("数据更新于 {0}年{1}月{2}日", year, Number(month), Number(day), new Date(year, month - 1, day).toLocaleDateString(lang.locale, { dateStyle: "medium" })));
       item.hidden = false;
     });
   }
@@ -355,7 +358,7 @@
     const revealedContentKeys = new Set();
     const now = new Date();
     const currentDay = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-    const normalSearchPlaceholder = search?.getAttribute("placeholder") || "";
+    const normalSearchPlaceholder = "搜索网站、描述或分类…";
     const descriptionTooltip = document.createElement("div");
     descriptionTooltip.className = "site-description-tooltip";
     descriptionTooltip.hidden = true;
@@ -491,7 +494,7 @@
         countLabel.textContent = String(count);
         const countDescription = document.createElement("span");
         countDescription.className = "sr-only";
-        countDescription.textContent = " 个网站";
+        bind(countDescription, () => " " + (lang.locale === "en" && count === 1 ? "site" : t("个网站")));
         countLabel.appendChild(countDescription);
         button.appendChild(countLabel);
       }
@@ -795,7 +798,7 @@
         metadata.forEach((label) => {
           const badge = document.createElement("span");
           badge.className = "site-card-private-meta";
-          badge.textContent = label;
+          bind(badge, label);
           meta.appendChild(badge);
         });
       }
@@ -804,12 +807,12 @@
         newBadge = document.createElement("span");
         newBadge.className = "site-card-new";
         newBadge.textContent = "NEW";
-        newBadge.setAttribute("aria-label", "最近收录");
+        bind(newBadge, "最近收录", "aria-label");
       }
       if (site.maintenanceStatus === "review" || site.maintenanceStatus === "unavailable") {
         const maintenanceBadge = document.createElement("span");
         maintenanceBadge.className = `site-card-maintenance is-${site.maintenanceStatus}`;
-        maintenanceBadge.textContent = site.maintenanceStatus === "review" ? "待复查" : "临时失效";
+        bind(maintenanceBadge, site.maintenanceStatus === "review" ? "待复查" : "临时失效");
         meta.appendChild(maintenanceBadge);
       }
       titleRow.appendChild(title);
@@ -820,27 +823,29 @@
       if (hasCardActions) {
         const actions = document.createElement("div");
         actions.className = "site-card-actions";
-        cardActions.forEach((action) => {
+        cardActions.forEach((action, index) => {
           const actionLink = document.createElement(site.maintenanceStatus === "unavailable" ? "span" : action.copyText ? "button" : "a");
           actionLink.className = "site-card-action";
           const label = document.createElement("span");
-          label.textContent = action.label;
+          const custom = index ? site.secondaryUrlLabel : site.urlLabel || site.singleLabel;
+          const actionText = () => custom ? action.label : t(action.label);
+          bind(label, actionText);
           const icon = document.createElement("i");
           icon.className = action.copyText ? "fas fa-copy" : "fas fa-external-link-alt";
           icon.setAttribute("aria-hidden", "true");
           actionLink.append(icon, label);
-          actionLink.title = action.label;
+          bind(actionLink, actionText, "title");
           if (site.maintenanceStatus === "unavailable") {
             actionLink.classList.add("is-disabled");
             actionLink.setAttribute("aria-disabled", "true");
-            actionLink.setAttribute("title", "该链接当前临时失效");
+            bind(actionLink, "该链接当前临时失效", "title");
           } else if (action.copyText) {
             actionLink.type = "button";
             actionLink.setAttribute("aria-live", "polite");
             let feedback;
             actionLink.addEventListener("click", async () => {
               clearTimeout(feedback);
-              label.textContent = action.label;
+              bind(label, actionText);
               try {
                 await navigator.clipboard.writeText(action.copyText);
               } catch {
@@ -849,32 +854,32 @@
                 // A prompt is single-line and would strip line breaks from configuration files.
                 const dialog = document.createElement("dialog");
                 dialog.className = "manual-copy";
-                dialog.setAttribute("aria-label", "手动复制");
+                bind(dialog, "手动复制", "aria-label");
                 const text = document.createElement("textarea");
                 text.readOnly = true;
                 text.value = action.copyText;
-                text.setAttribute("aria-label", "待复制文本");
+                bind(text, "待复制文本", "aria-label");
                 const close = document.createElement("button");
                 close.type = "button";
-                close.textContent = "关闭";
+                bind(close, "关闭");
                 close.addEventListener("click", () => dialog.close());
                 dialog.addEventListener("close", () => dialog.remove(), { once: true });
-                dialog.append("浏览器未允许自动复制，请手动复制。", text, close);
+                dialog.append(t("浏览器未允许自动复制，请手动复制。"), text, close);
                 // Removing the private card on lock also removes its manual copy dialog.
                 article.append(dialog);
                 dialog.showModal();
                 text.select();
                 return;
               }
-              label.textContent = "已复制 ✓";
-              feedback = setTimeout(() => { label.textContent = action.label; }, 1500);
+              bind(label, "已复制 ✓");
+              feedback = setTimeout(() => { bind(label, actionText); }, 1500);
               if (!hiddenCard) { trackVisit(site.id); reportSiteClick(site.id); }
             });
           } else {
             actionLink.href = action.url;
             actionLink.target = "_blank";
             actionLink.rel = "noopener noreferrer";
-            actionLink.setAttribute("aria-label", `通过${action.label}打开 ${site.name}`);
+            bind(actionLink, () => t("通过{0}打开 {1}", actionText(), site.name), "aria-label");
             if (!hiddenCard) actionLink.addEventListener("click", () => { trackVisit(site.id); reportSiteClick(site.id); });
           }
           actions.appendChild(actionLink);
@@ -908,7 +913,7 @@
       card.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
       const siteName = card.querySelector(".site-card-title")?.textContent?.trim();
       if (siteName) {
-        announceUtility(`已选择 ${siteName}，按 Enter 选择操作按钮`);
+        announceUtility(t("已选择 {0}，按 Enter 选择操作按钮", siteName));
       }
     }
 
@@ -918,9 +923,9 @@
       const firstAction = card?.querySelector(".site-card-action:not(.is-disabled)");
       if (firstAction) {
         firstAction.focus();
-        announceUtility(`已聚焦 ${firstAction.textContent} 按钮，按 Enter ${firstAction.matches("button") ? "复制" : "打开"}`);
+        announceUtility(t("已聚焦 {0} 按钮，按 Enter {1}", firstAction.textContent, t(firstAction.matches("button") ? "复制" : "打开")));
       } else if (card) {
-        announceUtility("这张卡片当前临时失效，暂时无法打开");
+        announceUtility(t("这张卡片当前临时失效，暂时无法打开"));
       }
     }
 
@@ -984,11 +989,11 @@
       empty.classList.toggle("is-visible", siteCount === 0);
       if (siteCount !== 0) return;
       if (state.view === "history" && !state.terms.length && state.category === "all") {
-        if (emptyTitle) emptyTitle.textContent = "还没有最近访问记录";
-        if (emptyMessage) emptyMessage.textContent = "打开一个网站后，它会安全地保存在当前浏览器中。";
+        if (emptyTitle) bind(emptyTitle, "还没有最近访问记录");
+        if (emptyMessage) bind(emptyMessage, "打开一个网站后，它会安全地保存在当前浏览器中。");
       } else {
-        if (emptyTitle) emptyTitle.textContent = "没有找到匹配的网站";
-        if (emptyMessage) emptyMessage.textContent = "试试更短的关键词，或切换到“全部”分类。";
+        if (emptyTitle) bind(emptyTitle, "没有找到匹配的网站");
+        if (emptyMessage) bind(emptyMessage, "试试更短的关键词，或切换到“全部”分类。");
       }
     }
 
@@ -1029,9 +1034,11 @@
         if (state.terms.length || state.category !== "all" || state.view !== "all") {
           const count = document.createElement("strong");
           count.textContent = sites.length;
-          result.replaceChildren("找到 ", count, ` / ${data.sites.length} 个站点 · 涉及 ${matchedCategories} 个板块`);
+          const total = data.sites.length;
+          result.replaceChildren(bind(document.createTextNode(""), () => t("找到") + " "), count,
+            bind(document.createTextNode(""), () => t(" / {0} 个站点 · 涉及 {1} 个板块", total, matchedCategories)));
         } else {
-          result.textContent = `${data.sites.length} 个站点 · ${visibleCategories.length} 个分类`;
+          result.replaceChildren(bind(document.createTextNode(""), () => t("{0} 个站点 · {1} 个分类", data.sites.length, visibleCategories.length)));
         }
       }
     }
@@ -1071,15 +1078,18 @@
       if (hiddenName) hiddenName.textContent = hiddenConfig.name;
       if (hiddenWelcome) hiddenWelcome.textContent = hiddenConfig.welcome;
       if (hiddenEyebrow) hiddenEyebrow.textContent = hiddenConfig.eyebrow || "SECRET COLLECTION";
-      if (hiddenExitLabel) hiddenExitLabel.textContent = `退出${hiddenConfig.name}`;
+      if (hiddenExitLabel) {
+        const name = hiddenConfig.name;
+        bind(hiddenExitLabel, () => t("退出{0}", name));
+      }
       if (hiddenNotice) hiddenNotice.hidden = isPrivate;
       const emptyType = allSites.length > 0;
-      if (hiddenEmptyTitle) hiddenEmptyTitle.textContent = emptyType
+      if (hiddenEmptyTitle) bind(hiddenEmptyTitle, emptyType
         ? "没有匹配的卡片"
-        : isPrivate ? "暂时还没有个人收藏" : "暂时还没有隐藏资源";
-      if (hiddenEmptyMessage) hiddenEmptyMessage.textContent = emptyType
+        : isPrivate ? "暂时还没有个人收藏" : "暂时还没有隐藏资源");
+      if (hiddenEmptyMessage) bind(hiddenEmptyMessage, emptyType
         ? "请尝试其他关键词或分类。"
-        : isPrivate ? "添加的收藏会在这里显示。" : "添加的资源会在这里显示。";
+        : isPrivate ? "添加的收藏会在这里显示。" : "添加的资源会在这里显示。");
       if (privateTools) {
         privateTools.hidden = false;
         privateTools.setAttribute("aria-hidden", "false");
@@ -1103,7 +1113,7 @@
         }
         updatePressed(privateTypeFilter, "privateType", state.privateType, animatePrivateType && !shouldRebuildFilter);
       }
-      if (privateResultSummary) privateResultSummary.textContent = `显示 ${sites.length} / ${allSites.length} 项`;
+      if (privateResultSummary) bind(privateResultSummary, () => t("显示 {0} / {1} 项", sites.length, allSites.length));
       if (hiddenTitleIcon) hiddenTitleIcon.className = `fas ${hiddenConfig.icon || "fa-door-open"}`;
     }
 
@@ -1145,7 +1155,7 @@
       dismissEntryNotice = dismiss;
       const timer = window.setTimeout(() => {
         dismiss();
-        announceUtility("提示已过期，请重新输入密码");
+        announceUtility(t("提示已过期，请重新输入密码"));
       }, 300000);
     }
 
@@ -1153,10 +1163,10 @@
       const candidate = unlockCandidate(value);
       if (!entryDialog.open || state.hidden || pendingUnlock || rejectedInput) return;
       if (!candidate) {
-        entryStatus.textContent = "请输入 1 至 64 个字符的密码";
+        bind(entryStatus, "请输入 1 至 64 个字符的密码");
         return;
       }
-      entryStatus.textContent = "正在验证…";
+      bind(entryStatus, "正在验证…");
       const controller = new AbortController();
       pendingUnlock = controller;
       try {
@@ -1170,12 +1180,12 @@
         const payload = await response.json();
         if (controller.signal.aborted || !entryDialog.open || entryInput.value !== value) return;
         if (response.status === 403) {
-          entryStatus.textContent = "密码不正确，请重试";
+          bind(entryStatus, "密码不正确，请重试");
           rejectedInput = true;
           return;
         }
         if (response.status === 429) {
-          entryStatus.textContent = "尝试次数过多，请稍后再试";
+          bind(entryStatus, "尝试次数过多，请稍后再试");
           return;
         }
         if (response.ok && payload?.notice && payload.token) {
@@ -1184,14 +1194,14 @@
           return;
         }
         if (!response.ok || !Array.isArray(payload?.data?.sites)) {
-          entryStatus.textContent = "暂时无法验证，请稍后重试";
+          bind(entryStatus, "暂时无法验证，请稍后重试");
           return;
         }
         closeEntryDialog();
         hiddenConfig = payload.data;
         enterHiddenSection();
       } catch {
-        if (!controller.signal.aborted) entryStatus.textContent = "暂时无法验证，请稍后重试";
+        if (!controller.signal.aborted) bind(entryStatus, "暂时无法验证，请稍后重试");
       } finally {
         if (pendingUnlock === controller) pendingUnlock = null;
       }
@@ -1207,7 +1217,7 @@
       dismissEntryNotice?.();
       cancelPendingHiddenUnlock();
       entryInput.value = "";
-      entryStatus.textContent = "";
+      bind(entryStatus, "");
       if (entryDialog.open) entryDialog.close();
     }
 
@@ -1215,7 +1225,7 @@
       if (entryDialog.open || dismissEntryNotice) return;
       document.querySelector("[data-menu-toggle]")?.focus({ preventScroll: true });
       if (data.source === "snapshot") {
-        announceUtility("当前使用备用列表，隐藏空间暂不可用，请刷新后重试");
+        announceUtility(t("当前使用备用列表，隐藏空间暂不可用，请刷新后重试"));
         return;
       }
       closeDescriptionTooltip();
@@ -1248,7 +1258,7 @@
     });
     entryInput.addEventListener("input", () => {
       cancelPendingHiddenUnlock();
-      entryStatus.textContent = "";
+      bind(entryStatus, "");
     });
 
     const idleLimit = 15 * 60 * 1000;
@@ -1283,8 +1293,8 @@
       const isPrivate = hiddenConfig.id === "private-collection";
       resourceSearch.value = "";
       resourceSearch.disabled = false;
-      resourceSearch.placeholder = isPrivate ? "搜索收藏、描述或分类…" : "搜索资源、描述或分类…";
-      resourceSearch.setAttribute("aria-label", isPrivate ? "搜索私人收藏" : "搜索隐藏资源");
+      bind(resourceSearch, isPrivate ? "搜索收藏、描述或分类…" : "搜索资源、描述或分类…", "placeholder");
+      bind(resourceSearch, isPrivate ? "搜索私人收藏" : "搜索隐藏资源", "aria-label");
       normalScrollY = window.scrollY;
       state.hidden = true;
       idleDeadline = Date.now() + idleLimit;
@@ -1297,7 +1307,8 @@
       if (search) {
         search.value = "";
         search.readOnly = true;
-        search.placeholder = `已进入${hiddenConfig.name}`;
+        const name = hiddenConfig.name;
+        bind(search, () => t("已进入{0}", name), "placeholder");
       }
       clear?.classList.remove("is-visible");
       if (shortcut) shortcut.hidden = true;
@@ -1442,15 +1453,16 @@
       hiddenConfig = null;
       resourceSearch.disabled = true;
       resourceSearch.value = "";
+      lang.raw(resourceSearch, "", "placeholder");
       resourceSearch.removeAttribute("placeholder");
-      resourceSearch.setAttribute("aria-label", "搜索当前板块");
+      bind(resourceSearch, "搜索当前板块", "aria-label");
       resourceClear.classList.remove("is-visible");
       resourceShortcut.hidden = false;
       if (shortcut) shortcut.hidden = false;
       hiddenSitesRoot?.classList.remove("is-grouped-private");
       for (const node of [hiddenName, hiddenWelcome, hiddenEyebrow, hiddenCount, hiddenExitLabel,
         hiddenEmptyTitle, hiddenEmptyMessage, privateResultSummary]) {
-        if (node) node.textContent = "";
+        if (node) lang.raw(node, "");
       }
       if (hiddenTitleIcon) hiddenTitleIcon.className = "";
       if (hiddenEmpty) hiddenEmpty.hidden = true;
@@ -1469,7 +1481,7 @@
       if (search) {
         search.value = "";
         search.readOnly = false;
-        search.placeholder = normalSearchPlaceholder;
+        bind(search, normalSearchPlaceholder, "placeholder");
       }
     }
 
@@ -1542,6 +1554,7 @@
         scheduleResultScroll();
       });
       window.addEventListener("resize", scheduleSegmentedIndicators);
+      window.addEventListener("sakura-language", scheduleSegmentedIndicators);
       if (window.ResizeObserver) {
         const segmentedResizeObserver = new ResizeObserver(() => {
           scheduleSegmentedIndicators();
@@ -1739,8 +1752,9 @@
       if (stamp !== lastHour) {
         const [icon, message] = core.homeGreeting(now);
         greeting.previousElementSibling.className = `fas fa-${icon}`;
-        greeting.textContent = message;
-        dateLabel.textContent = `${year}年${month}月${day}日　星期${"日一二三四五六"[now.getDay()]}`;
+        bind(greeting, message);
+        bind(dateLabel, () => lang.locale === "en" ? now.toLocaleDateString("en", { weekday: "short", year: "numeric", month: "short", day: "numeric" }) :
+          `${year}年${month}月${day}日　星期${"日一二三四五六"[now.getDay()]}`);
         lastHour = stamp;
       }
       hourLabel.textContent = `${hour}:${pad(now.getMinutes())}`;

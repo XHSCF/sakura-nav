@@ -1,5 +1,8 @@
 (function () {
   "use strict";
+  const lang = window.SakuraLanguage;
+  const { t, bind } = lang;
+  bind(document.querySelector("[data-logout] span"), () => lang.locale === "zh-CN" ? "退出" : t("登出"));
 
   const emptyData = () => ({ categories: [], sites: [], hiddenCollections: [], auditLogs: [], revision: 0 });
   let sessionEpoch = 0;
@@ -62,9 +65,12 @@
   const sessionDraftMaximumAge = 24 * 60 * 60 * 1000;
   const adminRequestTimeout = 18000;
   const systemDarkMode = window.matchMedia("(prefers-color-scheme: dark)");
-  const numberFormatter = new Intl.NumberFormat("zh-CN");
+  let numberFormatter = new Intl.NumberFormat(lang.locale);
   let countryFormatter = null;
-  try { countryFormatter = new Intl.DisplayNames(["zh-CN"], { type: "region" }); } catch (_) { countryFormatter = null; }
+  function updateCountries() {
+    try { countryFormatter = new Intl.DisplayNames([lang.locale], { type: "region" }); } catch (_) { countryFormatter = null; }
+  }
+  updateCountries();
   const defaultPrivateTypes = [
     { id: "all", name: "全部", icon: "fa-layer-group" },
     { id: "app", name: "已购应用", icon: "fa-mobile-alt" },
@@ -77,7 +83,8 @@
   function createElement(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
+    if (typeof text === "function") bind(node, text);
+    else if (text !== undefined) node.textContent = text;
     return node;
   }
 
@@ -117,8 +124,8 @@
     };
     const current = modes[validMode];
     document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
-      button.setAttribute("aria-label", `当前主题：${current.current}；点击切换到${current.next}`);
-      button.setAttribute("title", `主题：${current.current}`);
+      bind(button, () => t("当前主题：{0}；点击切换到{1}", t(current.current), t(current.next)), "aria-label");
+      bind(button, () => t("主题：{0}", t(current.current)), "title");
       const buttonIcon = button.querySelector("i");
       if (buttonIcon) buttonIcon.className = current.icon;
     });
@@ -137,8 +144,8 @@
     }
 
     document.querySelectorAll("[data-color-theme-toggle]").forEach((button) => {
-      button.setAttribute("aria-label", `当前配色：${selectedTheme.name}；点击选择其他配色`);
-      button.setAttribute("title", `配色：${selectedTheme.name}`);
+      bind(button, () => t("当前配色：{0}；点击选择其他配色", t(selectedTheme.name)), "aria-label");
+      bind(button, () => t("配色：{0}", t(selectedTheme.name)), "title");
     });
     document.querySelectorAll("[data-color-theme-option]").forEach((button) => {
       const selected = button.dataset.colorThemeOption === validThemeId;
@@ -178,7 +185,7 @@
         const swatch = createElement("span", "color-theme-swatch");
         swatch.style.setProperty("--swatch", theme.color);
         swatch.setAttribute("aria-hidden", "true");
-        const label = createElement("span", "", theme.name);
+        const label = bind(createElement("span"), theme.name);
         const check = icon("fa-check");
         check.hidden = true;
         button.append(swatch, label, check);
@@ -233,8 +240,8 @@
   function actionButton(iconName, label, handler, danger = false) {
     const button = createElement("button", `table-action${danger ? " danger-action" : ""}`);
     button.type = "button";
-    button.title = label;
-    button.setAttribute("aria-label", label);
+    bind(button, label, "title");
+    bind(button, label, "aria-label");
     button.appendChild(icon(iconName));
     button.addEventListener("click", handler);
     return button;
@@ -254,7 +261,7 @@
         }
       }, { once: true });
     }
-    toast.textContent = message;
+    bind(toast, () => lang.message(message));
     toast.classList.toggle("is-error", isError);
     toast.hidden = false;
     state.toastTimer = window.setTimeout(() => { toast.hidden = true; }, 3600);
@@ -445,7 +452,7 @@
       const payload = type.includes("application/json") ? await response.json() : null;
       if (epoch !== sessionEpoch) throw new Error("登录状态已改变。");
       if (!response.ok) {
-        const error = new Error(payload?.error || `请求失败（${response.status}）`);
+        const error = new Error(payload?.error || t("请求失败（{0}）", response.status));
         error.code = payload?.code;
         error.status = response.status;
         throw error;
@@ -552,7 +559,7 @@
       const originalMissing = restoreConflictDraft(draft);
       showToast(originalMissing ? "最新内容已加载；原项目已被删除，当前输入已转为新增项目。" : draft ? "最新内容已加载，当前输入仍保留，请检查后重新保存。" : "内容已更新，请重新执行刚才的操作。", false);
     } catch (reloadError) {
-      showToast(`加载最新内容失败：${reloadError.message}`, true);
+      showToast(t("加载最新内容失败：{0}", reloadError.message), true);
     }
     return true;
   }
@@ -560,6 +567,7 @@
   const passwordToggle = loginForm.querySelector("[data-password-toggle]");
   function setPasswordVisible(visible) {
     loginForm.elements.password.type = visible ? "text" : "password";
+    bind(passwordToggle, visible ? "隐藏密码" : "显示密码", "aria-label");
     passwordToggle.setAttribute("aria-pressed", String(visible));
     passwordToggle.querySelector("i").className = visible ? "fas fa-eye-slash" : "fas fa-eye";
   }
@@ -608,7 +616,7 @@
     syncDialogScrollLock();
     window.clearTimeout(state.toastTimer);
     toast.hidden = true;
-    toast.textContent = "";
+    lang.raw(toast, "");
     Object.assign(state, {
       csrf: "", user: "", data: emptyData(), analytics: null, versions: [], batchSites: [],
       editingSiteId: null, editingCategoryId: null, categoryScope: "public", idTouched: false
@@ -628,7 +636,7 @@
       "[data-current-user]", "[data-batch-preview]", "[data-batch-summary]", "[data-confirm-title]",
       "[data-confirm-message]", "[data-trend-detail]", "[data-analytics-trend]", "[data-analytics-recent]",
       "[data-analytics-locations]", ".analytics-breakdown", "[data-analytics-error-message]", "[data-icon-count]"
-    ].join(",")).forEach(node => node.replaceChildren());
+    ].join(",")).forEach(node => lang.raw(node, ""));
     document.querySelector("[data-analytics-content]").hidden = true;
     document.querySelectorAll(".analytics-metric strong").forEach(node => node.textContent = "0");
     renderAll();
@@ -645,7 +653,7 @@
     app.hidden = true;
     loginPage.hidden = false;
     loginError.hidden = !message;
-    loginError.textContent = message;
+    bind(loginError, () => lang.message(message));
     setPasswordVisible(false);
     if (window.matchMedia("(pointer: fine)").matches) loginForm.elements.username.focus({ preventScroll: true });
   }
@@ -693,22 +701,26 @@
     }
   }
 
+  function localizedOption(value, label) {
+    return bind(new Option("", value), label);
+  }
+
   function fillTypes(select, scope, selected, filter = false) {
     const options = categoriesFor(scope).filter(c => filter || c.id !== "all");
-    select.replaceChildren(...options.map(c => new Option(c.id === "all" ? "全部分类" : c.name, c.id)));
+    select.replaceChildren(...options.map(c => c.id === "all" ? localizedOption("all", "全部分类") : new Option(c.name, c.id)));
     select.dataset.scope = scope;
     if (options.some(c => c.id === selected)) select.value = selected;
-    if (!filter) document.querySelector("[data-type-help]").textContent = options.length ? "" : "请先在分类管理中添加分类。";
+    if (!filter) bind(document.querySelector("[data-type-help]"), options.length ? "" : "请先在分类管理中添加分类。");
   }
 
   function siteCategoryName(site) {
     const scope = siteScope(site);
     const id = siteCategory(site) || (scope === "new-world" ? "resource" : "other");
-    return categoriesFor(scope).find(c => c.id === id)?.name || "未分类";
+    return categoriesFor(scope).find(c => c.id === id)?.name || t("未分类");
   }
 
   function categoryLabel(site) {
-    return site.isHidden ? hiddenCollectionById(siteScope(site))?.name || "隐藏收藏" : categoryById(site.category)?.name || site.category || "未分类";
+    return site.isHidden ? hiddenCollectionById(siteScope(site))?.name || t("隐藏收藏") : categoryById(site.category)?.name || site.category || t("未分类");
   }
 
   function categoryIcon(site) {
@@ -728,14 +740,14 @@
   function refreshCategoryControls() {
     const filter = document.querySelector("[data-site-category-filter]");
     const currentFilter = filter.value || "all";
-    filter.replaceChildren(new Option("全部分类", "all"));
+    filter.replaceChildren(localizedOption("all", "全部分类"));
     state.data.categories.forEach((category) => filter.appendChild(new Option(category.name, category.id)));
     if (Array.from(filter.options).some((option) => option.value === currentFilter)) filter.value = currentFilter;
 
     const visibilityFilter = document.querySelector("[data-site-visibility-filter]");
     const currentVisibility = visibilityFilter.value || "all";
-    visibilityFilter.replaceChildren(new Option("全部位置", "all"), new Option("仅普通分类", "public"));
-    state.data.hiddenCollections.forEach((collection) => visibilityFilter.appendChild(new Option(`仅${collection.name}`, collection.id)));
+    visibilityFilter.replaceChildren(localizedOption("all", "全部位置"), localizedOption("public", "仅普通分类"));
+    state.data.hiddenCollections.forEach(collection => visibilityFilter.appendChild(localizedOption(collection.id, () => t("仅{0}", collection.name))));
     if (Array.from(visibilityFilter.options).some((option) => option.value === currentVisibility)) visibilityFilter.value = currentVisibility;
 
     const privateFilter = document.querySelector("[data-site-private-type-filter]");
@@ -817,16 +829,16 @@
     const options = scope ? categoriesFor(scope).slice(1)
       .filter(c => sites.some(site => siteCategory(site) !== c.id)) : [];
     const previous = moveTarget.value;
-    moveTarget.replaceChildren(new Option("选择目标分类", ""), ...options.map(c => new Option(c.name, c.id)));
+    moveTarget.replaceChildren(localizedOption("", "选择目标分类"), ...options.map(c => new Option(c.name, c.id)));
     if (options.some(c => c.id === previous)) moveTarget.value = previous;
     moveTarget.hidden = moveSelected.hidden = !options.length;
     moveSelected.disabled = !moveTarget.value;
     const outside = sites.length - visible;
-    const help = options.length ? "" : "，暂无其他分类";
-    const extra = outside ? "，其中 " + outside + " 张不在当前结果中" : "";
-    const label = !scope ? "" : scope === "public" ? "公开" : collectionName(scope);
-    document.querySelector("[data-selection-summary]").textContent = sites.length
-      ? label + "已选 " + sites.length + " 张" + extra + help : "";
+    const label = scope === "public" ? "" : scope ? collectionName(scope) : "";
+    const count = sites.length;
+    bind(document.querySelector("[data-selection-summary]"), () => count ?
+      t("{0}已选 {1} 张", label || t("公开"), count) + (outside ? t("，其中 {0} 张不在当前结果中", outside) : "") +
+        (options.length ? "" : t("，暂无其他分类")) : "");
     selectionActions.hidden = !sites.length;
     root.classList.toggle("has-selection", sites.length > 0);
     scheduleMobileLayout();
@@ -859,12 +871,12 @@
     const scope = siteScope(sites[0]);
     const visibleIds = new Set(filteredSites().map(site => site.id));
     const outside = sites.filter(site => !visibleIds.has(site.id)).length;
-    const warning = outside ? `其中 ${outside} 张不在当前结果中。` : "";
-    if (!(await confirmAction("移动卡片", `${warning}确定将 ${sites.length} 张卡片移到「${moveTarget.selectedOptions[0].text}」？`))) return;
+    const warning = outside ? t("其中 {0} 张不在当前结果中。", outside) : "";
+    if (!(await confirmAction("移动卡片", t("{0}确定将 {1} 张卡片移到「{2}」？", warning, sites.length, moveTarget.selectedOptions[0].text)))) return;
     try {
       await api("/api/admin/sites/move", { method: "POST", body: { scope, target, ids: sites.map(site => site.id) } });
       await loadData();
-      showToast(`已移动 ${sites.length} 张卡片。`);
+      showToast(t("已移动 {0} 张卡片。", sites.length));
     } catch (error) { if (!(await handleContentConflict(error))) showToast(error.message, true); }
   });
 
@@ -874,7 +886,7 @@
     clearSearch.hidden = !siteSearch.value;
     const activeFilters = document.querySelectorAll('#site-filters select:not([hidden])');
     const count = Array.from(activeFilters).filter(control => control.value !== "all").length;
-    document.querySelector(".filter-toggle span").textContent = count ? `筛选 · ${count}` : "筛选";
+    bind(document.querySelector(".filter-toggle span"), () => count ? t("筛选 · {0}", count) : t("筛选"));
     filterToggle.classList.toggle("has-filters", count > 0);
     document.querySelector("[data-reset-filters]").hidden = !count;
     activeFilters.forEach(field => {
@@ -884,7 +896,7 @@
     const body = document.querySelector("[data-sites-table]");
     const empty = document.querySelector("[data-sites-empty]");
     body.replaceChildren();
-    document.querySelector("[data-site-result-count]").textContent = `${sites.length} 张卡片`;
+    bind(document.querySelector("[data-site-result-count]"), () => t("{0} 张卡片", sites.length));
     empty.hidden = sites.length > 0;
     sites.forEach((site) => {
       const row = document.createElement("tr");
@@ -893,12 +905,12 @@
       const iconWrap = createElement("span", "site-cell-icon");
       iconWrap.appendChild(icon(categoryIcon(site)));
       const copy = createElement("div", "site-cell-copy");
-      copy.append(createElement("strong", "", site.name), createElement("span", "", `${site.id} · ${site.copyText ? "复制文本" : site.url}`));
+      copy.append(createElement("strong", "", site.name), createElement("span", "", () => `${site.id} · ${site.copyText ? t("复制文本") : site.url}`));
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.value = site.id;
       checkbox.dataset.selectSite = "";
-      checkbox.setAttribute("aria-label", "选择 " + site.name);
+      bind(checkbox, () => t("选择 {0}", site.name), "aria-label");
       checkbox.dataset.siteScope = siteScope(site);
       checkbox.addEventListener("change", () => {
         if (checkbox.checked) selectedIds.add(site.id);
@@ -912,21 +924,24 @@
 
       const categoryCell = document.createElement("td");
       categoryCell.dataset.label = "分类";
-      categoryCell.appendChild(createElement("span", "table-badge", categoryLabel(site)));
+      bind(categoryCell, "分类", "data-local-label");
+      categoryCell.appendChild(createElement("span", "table-badge", () => categoryLabel(site)));
 
       const typeCell = document.createElement("td");
       typeCell.dataset.label = "类型";
-      const typeLabel = site.isHidden ? `${siteCategoryName(site)} · ${site.urlLabel ? "双按钮" : "单按钮"}` : site.urlLabel ? "双按钮" : "单按钮";
+      bind(typeCell, "类型", "data-local-label");
+      const typeLabel = () => (site.isHidden ? siteCategoryName(site) + " · " : "") + t(site.urlLabel ? "双按钮" : "单按钮");
       typeCell.appendChild(createElement("span", "table-badge", typeLabel));
 
       const statusCell = document.createElement("td");
       statusCell.dataset.label = "状态";
-      statusCell.appendChild(createElement("span", `table-badge ${site.status === "draft" ? "is-draft" : "is-published"}`, site.status === "draft" ? "草稿" : "已发布"));
+      bind(statusCell, "状态", "data-local-label");
+      statusCell.appendChild(createElement("span", `table-badge ${site.status === "draft" ? "is-draft" : "is-published"}`, () => t(site.status === "draft" ? "草稿" : "已发布")));
       if ((site.maintenanceStatus || "normal") !== "normal") {
-        statusCell.appendChild(createElement("span", `table-badge maintenance-badge is-${site.maintenanceStatus}`, site.maintenanceStatus === "review" ? "待复查" : "临时失效"));
+        statusCell.appendChild(createElement("span", `table-badge maintenance-badge is-${site.maintenanceStatus}`, () => t(site.maintenanceStatus === "review" ? "待复查" : "临时失效")));
       }
       if (site.hiddenCollectionId === "private-collection") {
-        if (site.privateType === "app") statusCell.appendChild(createElement("span", "table-badge private-metadata-badge", appStoreRegionNames[site.appStoreRegion] || "地区未设置"));
+        if (site.privateType === "app") statusCell.appendChild(createElement("span", "table-badge private-metadata-badge", () => t(appStoreRegionNames[site.appStoreRegion] || "地区未设置")));
       }
 
       const actionCell = document.createElement("td");
@@ -988,7 +1003,7 @@
       }
       button.querySelector("[data-scope-count]").textContent = categoriesFor(id).filter(c => c.id !== "all").length;
     });
-    document.querySelector("[data-category-help]").textContent = "点击数量查看卡片（含草稿）。前台自动隐藏空分类，删除前请先移走全部卡片。";
+    bind(document.querySelector("[data-category-help]"), "点击数量查看卡片（含草稿）。前台自动隐藏空分类，删除前请先移走全部卡片。");
     const list = document.querySelector("[data-category-list]");
     list.replaceChildren();
     const rows = categoriesFor(scope);
@@ -999,11 +1014,12 @@
       const copy = createElement("div", "category-admin-copy");
       const system = category.id === "all";
       const hidden = !system && !category.isVisible;
-      copy.append(createElement("strong", "", category.name), createElement("span", "", `${system ? "系统入口" : category.id} · ${category.icon}${hidden ? " · 已隐藏" : ""}`));
+      copy.append(createElement("strong", "", category.name),
+        createElement("span", "", () => (system ? t("系统入口") : category.id) + " · " + category.icon + (hidden ? " " + t("· 已隐藏") : "")));
       const total = state.data.sites.filter(site => siteScope(site) === scope && (system || siteCategory(site) === category.id)).length;
-      const count = createElement("button", "category-count", `${total} 张卡片`);
+      const count = createElement("button", "category-count", () => t("{0} 张卡片", total));
       count.type = "button";
-      count.title = "在卡片管理中查看";
+      bind(count, "在卡片管理中查看", "title");
       count.addEventListener("click", () => showCategorySites(scope, category.id));
       const actions = createElement("div", "row-actions");
       if (!system) {
@@ -1013,11 +1029,11 @@
         down.disabled = index === rows.length - 1;
         actions.append(up, down);
       }
-      actions.append(actionButton("fa-edit", `编辑分类：${category.name}`, () => openCategoryDialog(category)));
+      actions.append(actionButton("fa-edit", () => t("编辑分类：{0}", category.name), () => openCategoryDialog(category)));
       if (!system) {
         const remove = actionButton("fa-trash-alt", "删除分类", () => deleteCategory(category), true);
         remove.disabled = total > 0;
-        if (total) remove.title = "请先移动或删除该分类下的全部卡片";
+        if (total) bind(remove, "请先移动或删除该分类下的全部卡片", "title");
         actions.append(remove);
       }
       item.append(iconWrap, copy, count, actions);
@@ -1027,11 +1043,11 @@
 
   function auditDescription(log) {
     const actions = { create: "新增", "batch-create": "批量新增", update: "修改", delete: "删除", clear: "清空", import: "导入", restore: "恢复", seed: "初始化" };
-    const types = { "private-type": collectionName("private-collection") + "分类", "hidden-collection": "隐藏收藏", "click-analytics": "点击统计", site: "卡片", category: "分类", settings: "设置", announcement: "公告", "entry-notice": "进入提示", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
-    if (log.action === "move") return `移动 ${log.details?.count} 张卡片至「${log.details?.name || log.details?.target}」`;
-    if (log.action === "reorder") return `调整${types[log.entityType] || "内容"}顺序`;
+    const types = { "private-type": collectionName("private-collection") + " " + t("分类"), "hidden-collection": "隐藏收藏", "click-analytics": "点击统计", site: "卡片", category: "分类", settings: "设置", announcement: "公告", "entry-notice": "进入提示", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
+    if (log.action === "move") return t("移动 {0} 张卡片至「{1}」", log.details?.count, log.details?.name || log.details?.target);
+    if (log.action === "reorder") return t("调整{0}顺序", t(types[log.entityType] || "内容"));
     const name = log.details?.name ? `“${log.details.name}”` : log.entityId;
-    return `${actions[log.action] || log.action}${types[log.entityType] || log.entityType} ${name}`;
+    return t(actions[log.action] || log.action) + (lang.locale === "en" ? " " : "") + t(types[log.entityType] || log.entityType) + " " + name;
   }
 
   function renderAudit() {
@@ -1045,13 +1061,13 @@
       const iconWrap = createElement("span", "audit-icon");
       iconWrap.appendChild(icon(log.action === "reorder" ? "fa-sort" : log.action === "restore" ? "fa-undo-alt" : log.action === "delete" ? "fa-trash-alt" : log.action === "create" ? "fa-plus" : log.action === "import" ? "fa-upload" : "fa-edit"));
       const copy = createElement("div", "audit-copy");
-      copy.appendChild(createElement("strong", "", auditDescription(log)));
+      copy.appendChild(createElement("strong", "", () => auditDescription(log)));
       if (log.action === "reorder") {
-        if (log.details?.count) copy.appendChild(createElement("span", "", `共 ${formattedNumber(log.details.count)} 项`));
+        if (log.details?.count) copy.appendChild(createElement("span", "", () => t("共 {0} 项", formattedNumber(log.details.count))));
       } else {
         copy.appendChild(createElement("span", "", `${log.entityType} · ${log.entityId}`));
       }
-      const time = createElement("time", "audit-time", formatDateTime(log.createdAt));
+      const time = createElement("time", "audit-time", () => formatDateTime(log.createdAt));
       item.append(iconWrap, copy, time);
       list.appendChild(item);
     });
@@ -1068,13 +1084,13 @@
       iconWrap.appendChild(icon("fa-code-branch"));
       const copy = createElement("div", "version-copy");
       copy.append(
-        createElement("strong", "", version.summary || `修订 ${version.revision}`),
-        createElement("span", "", `修订 #${formattedNumber(version.revision)} · ${formattedNumber(version.siteCount)} 张卡片 · ${formattedNumber(version.categoryCount)} 个分类`),
-        createElement("time", "audit-time", formatDateTime(version.createdAt))
+        createElement("strong", "", () => lang.message(version.summary) || t("修订 {0}", version.revision)),
+        createElement("span", "", () => t("修订 #{0} · {1} 张卡片 · {2} 个分类", formattedNumber(version.revision), formattedNumber(version.siteCount), formattedNumber(version.categoryCount))),
+        createElement("time", "audit-time", () => formatDateTime(version.createdAt))
       );
       const restore = createElement("button", "secondary-button version-restore-button");
       restore.type = "button";
-      restore.append(icon("fa-undo-alt"), createElement("span", "", "恢复此版本"));
+      restore.append(icon("fa-undo-alt"), createElement("span", "", () => t("恢复此版本")));
       restore.addEventListener("click", () => restoreVersion(version));
       item.append(iconWrap, copy, restore);
       list.appendChild(item);
@@ -1099,11 +1115,11 @@
   }
 
   async function restoreVersion(version) {
-    if (!(await confirmAction("恢复历史版本", `确定恢复“${version.summary}”吗？当前内容会先自动保存为一个新历史版本，入口密码不会被历史版本改变。`))) return;
+    if (!(await confirmAction("恢复历史版本", t("确定恢复“{0}”吗？当前内容会先自动保存为一个新历史版本，入口密码不会被历史版本改变。", lang.message(version.summary))))) return;
     try {
       await api(`/api/admin/versions/${version.id}/restore`, { method: "POST", body: {} });
       await Promise.all([loadData(), loadVersions()]);
-      showToast(`已恢复修订 #${version.revision} 的内容。`);
+      showToast(t("已恢复修订 #{0} 的内容。", version.revision));
     } catch (error) { if (!(await handleContentConflict(error))) showToast(error.message, true); }
   }
 
@@ -1113,17 +1129,17 @@
 
   function countryName(code) {
     const normalized = String(code || "").toUpperCase();
-    if (!normalized) return "未知国家或地区";
+    if (!normalized) return t("未知国家或地区");
     try { return countryFormatter?.of(normalized) || normalized; } catch (_) { return normalized; }
   }
 
   function pageLabel(path) {
     const labels = { "/": "首页", "/index.html": "首页", "/about": "关于", "/about/": "关于" };
-    return labels[path] || path || "未知页面";
+    return t(labels[path] || path || "未知页面");
   }
 
   function deviceLabel(type) {
-    return { mobile: "手机", tablet: "平板", desktop: "电脑", other: "其他设备" }[type] || "其他设备";
+    return { mobile: t("手机"), tablet: t("平板"), desktop: t("电脑"), other: t("其他设备") }[type] || t("其他设备");
   }
 
   function locationText(row) {
@@ -1131,20 +1147,20 @@
     return details.length ? `${countryName(row.country_code)} · ${details.join(" · ")}` : countryName(row.country_code);
   }
 
-  function renderBreakdown(selector, rows, labelForRow = (row) => row.label || "未知") {
+  function renderBreakdown(selector, rows, labelForRow = (row) => row.label || t("未知")) {
     const container = document.querySelector(selector);
     container.replaceChildren();
     const values = (rows || []).slice(0, 12);
     if (!values.length) {
-      container.appendChild(createElement("div", "analytics-empty-copy", "当前范围暂无数据"));
+      container.appendChild(createElement("div", "analytics-empty-copy", () => t("当前范围暂无数据")));
       return;
     }
     const maximum = Math.max(...values.map((row) => Number(row.page_views) || 0), 1);
     values.forEach((row) => {
       const count = Number(row.page_views) || 0;
       const item = createElement("div", "analytics-breakdown-row");
-      const label = createElement("span", "analytics-breakdown-label", labelForRow(row));
-      label.title = label.textContent;
+      const label = createElement("span", "analytics-breakdown-label", () => labelForRow(row));
+      bind(label, () => labelForRow(row), "title");
       const track = createElement("span", "analytics-breakdown-track");
       const fill = createElement("span", "analytics-breakdown-fill");
       fill.style.width = `${Math.max(2, count / maximum * 100)}%`;
@@ -1166,7 +1182,7 @@
     const paused = [];
     if (!document.querySelector("[data-analytics-enabled]").checked) paused.push("访问");
     if (!document.querySelector("[data-click-analytics-enabled]").checked) paused.push("点击");
-    document.querySelector("[data-tracking-summary]").textContent = paused.length ? paused.join("、") + "已暂停" : "统计中";
+    bind(document.querySelector("[data-tracking-summary]"), () => paused.length ? t("{0}已暂停", paused.map(item => t(item)).join(lang.locale === "en" ? ", " : "、")) : t("统计中"));
   }
 
   function containerScrollToLatestDay() {
@@ -1180,7 +1196,7 @@
     const values = new Map((data.daily || []).map((row) => [row.day, row]));
     const days = analyticsDateKeys(data.days || 7).map((day) => ({ day, ...(values.get(day) || { page_views: 0, visitors: 0 }) }));
     const detail = document.querySelector("[data-trend-detail]");
-    detail.textContent = "";
+    lang.raw(detail, "");
     const maximum = Math.max(...days.map((row) => Number(row.page_views) || 0), 1);
     const labelStep = days.length <= 7 ? 1 : days.length <= 30 ? 5 : 15;
     container.style.minWidth = days.length > 30 ? `${days.length * 16}px` : "100%";
@@ -1189,8 +1205,9 @@
       const visitors = Number(row.visitors) || 0;
       const column = createElement("button", "analytics-trend-column");
       column.type = "button";
-      column.title = `${row.day}：${formattedNumber(pageViews)} 次访问，${formattedNumber(visitors)} 位访客`;
-      column.setAttribute("aria-label", column.title);
+      const trendLabel = () => t("{0}：{1} 次访问，{2} 位访客", row.day, formattedNumber(pageViews), formattedNumber(visitors));
+      bind(column, trendLabel, "title");
+      bind(column, trendLabel, "aria-label");
       column.tabIndex = index === days.length - 1 ? 0 : -1;
       const highlight = () => {
         const previous = container.querySelector(".is-current");
@@ -1200,7 +1217,7 @@
         }
         column.tabIndex = 0;
         column.classList.add("is-current");
-        detail.textContent = column.title;
+        bind(detail, trendLabel);
       };
       if (index === days.length - 1) highlight();
       column.addEventListener("click", highlight);
@@ -1223,14 +1240,14 @@
     const container = document.querySelector("[data-analytics-locations]");
     container.replaceChildren();
     if (!rows?.length) {
-      container.appendChild(createElement("div", "analytics-empty-copy", "当前范围暂无位置数据"));
+      container.appendChild(createElement("div", "analytics-empty-copy", () => t("当前范围暂无位置数据")));
       return;
     }
     rows.forEach((row) => {
       const item = createElement("div", "analytics-location-row");
       const copy = createElement("div", "analytics-location-copy");
-      copy.append(createElement("strong", "", locationText(row)), createElement("span", "", `${formattedNumber(row.visitors)} 位匿名访客`));
-      item.append(copy, createElement("span", "analytics-location-count", `${formattedNumber(row.page_views)} 次`));
+      copy.append(createElement("strong", "", () => locationText(row)), createElement("span", "", () => t("{0} 位匿名访客", formattedNumber(row.visitors))));
+      item.append(copy, createElement("span", "analytics-location-count", () => t("{0} 次", formattedNumber(row.page_views))));
       container.appendChild(item);
     });
   }
@@ -1244,15 +1261,19 @@
       const tableRow = document.createElement("tr");
       const timeCell = document.createElement("td");
       timeCell.dataset.label = "访问";
+      bind(timeCell, "访问", "data-local-label");
       const visitCopy = createElement("div", "analytics-visit-copy");
-      visitCopy.append(createElement("strong", "", pageLabel(row.path)), createElement("span", "", formatDateTime(row.occurred_at)));
+      visitCopy.append(createElement("strong", "", () => pageLabel(row.path)), createElement("span", "", () => formatDateTime(row.occurred_at)));
       timeCell.appendChild(visitCopy);
-      const locationCell = createElement("td", "", locationText(row));
+      const locationCell = createElement("td", "", () => locationText(row));
       locationCell.dataset.label = "地区";
-      const deviceCell = createElement("td", "", `${deviceLabel(row.device_type)} · ${row.browser} · ${row.operating_system}`);
+      bind(locationCell, "地区", "data-local-label");
+      const deviceCell = createElement("td", "", () => `${deviceLabel(row.device_type)} · ${row.browser} · ${row.operating_system}`);
       deviceCell.dataset.label = "设备";
-      const sourceCell = createElement("td", "", row.referrer_host || "直接访问");
+      bind(deviceCell, "设备", "data-local-label");
+      const sourceCell = createElement("td", "", () => row.referrer_host || t("直接访问"));
       sourceCell.dataset.label = "来源";
+      bind(sourceCell, "来源", "data-local-label");
       tableRow.append(timeCell, locationCell, deviceCell, sourceCell);
       body.appendChild(tableRow);
     });
@@ -1268,11 +1289,12 @@
     document.querySelector("[data-analytics-countries]").textContent = formattedNumber(summary.countries);
     const enabled = document.querySelector("[data-analytics-enabled]");
     enabled.checked = data.enabled !== false;
-    document.querySelector("[data-analytics-status-text]").textContent = data.enabled === false ? "匿名统计已暂停" : "匿名统计已启用";
+    bind(document.querySelector("[data-analytics-status-text]"), data.enabled === false ? "匿名统计已暂停" : "匿名统计已启用");
     const clickData = data.clickAnalytics || {};
     document.querySelector("[data-click-total]").textContent = formattedNumber(clickData.total);
+    bind(document.querySelector(".click-total").lastChild, () => " " + (lang.locale === "en" && Number(clickData.total) === 1 ? "click" : t("次点击")));
     document.querySelector("[data-click-analytics-enabled]").checked = clickData.enabled !== false;
-    document.querySelector("[data-click-analytics-status]").textContent = clickData.enabled === false ? "卡片点击统计已暂停" : "卡片点击统计已启用";
+    bind(document.querySelector("[data-click-analytics-status]"), clickData.enabled === false ? "卡片点击统计已暂停" : "卡片点击统计已启用");
     updateTrackingSummary();
     renderAnalyticsTrend(data);
     requestAnimationFrame(containerScrollToLatestDay);
@@ -1280,7 +1302,7 @@
     renderBreakdown("[data-analytics-browsers]", data.browsers);
     renderBreakdown("[data-analytics-systems]", data.operatingSystems);
     renderBreakdown("[data-analytics-pages-list]", data.pages, (row) => pageLabel(row.label));
-    renderBreakdown("[data-analytics-sources]", data.sources, (row) => row.label || "直接访问");
+    renderBreakdown("[data-analytics-sources]", data.sources, (row) => row.label || t("直接访问"));
     renderBreakdown("[data-click-top]", (clickData.top || []).map((row) => ({ ...row, page_views: row.clicks })), (row) => row.name || row.site_id);
     renderBreakdown("[data-click-unvisited]", (clickData.unvisited || []).map((row) => ({ ...row, page_views: 0 })), (row) => row.name || row.site_id);
     renderAnalyticsLocations(data.locations);
@@ -1306,7 +1328,7 @@
       document.querySelector("[data-analytics-loading]").hidden = true;
       document.querySelector("[data-analytics-content]").hidden = true;
       document.querySelector("[data-analytics-error]").hidden = false;
-      document.querySelector("[data-analytics-error-message]").textContent = error.message;
+      bind(document.querySelector("[data-analytics-error-message]"), () => lang.message(error.message));
     } finally {
       state.analyticsLoading = false;
       refresh.disabled = false;
@@ -1320,7 +1342,7 @@
     try {
       await api("/api/admin/analytics/settings", { method: "PUT", body: { enabled } });
       if (state.analytics) state.analytics.enabled = enabled;
-      document.querySelector("[data-analytics-status-text]").textContent = enabled ? "匿名统计已启用" : "匿名统计已暂停";
+      bind(document.querySelector("[data-analytics-status-text]"), enabled ? "匿名统计已启用" : "匿名统计已暂停");
       updateTrackingSummary();
       showToast(enabled ? "已开始记录新的匿名访问。" : "已暂停记录新的匿名访问。");
       await loadData();
@@ -1339,7 +1361,7 @@
     try {
       const { payload } = await api("/api/admin/analytics", { method: "DELETE" });
       state.analytics = null;
-      showToast(`已清空 ${formattedNumber(payload.deleted)} 条访问记录。`);
+      showToast(t("已清空 {0} 条访问记录。", formattedNumber(payload.deleted)));
       await Promise.all([loadAnalytics(), loadData()]);
     } catch (error) {
       showToast(error.message, true);
@@ -1355,7 +1377,7 @@
     try {
       await api("/api/admin/click-analytics/settings", { method: "PUT", body: { enabled } });
       if (state.analytics?.clickAnalytics) state.analytics.clickAnalytics.enabled = enabled;
-      document.querySelector("[data-click-analytics-status]").textContent = enabled ? "卡片点击统计已启用" : "卡片点击统计已暂停";
+      bind(document.querySelector("[data-click-analytics-status]"), enabled ? "卡片点击统计已启用" : "卡片点击统计已暂停");
       updateTrackingSummary();
       showToast(enabled ? "已开始记录新的卡片点击。" : "已暂停记录新的卡片点击。");
       await loadData();
@@ -1374,7 +1396,7 @@
     try {
       const { payload } = await api("/api/admin/click-analytics", { method: "DELETE" });
       state.analytics = null;
-      showToast(`已清空 ${formattedNumber(payload.deleted)} 条卡片日期统计。`);
+      showToast(t("已清空 {0} 条卡片日期统计。", formattedNumber(payload.deleted)));
       await Promise.all([loadAnalytics(), loadData()]);
     } catch (error) {
       showToast(error.message, true);
@@ -1387,8 +1409,8 @@
     hiddenSettingsForms.forEach((form) => {
       const settings = hiddenCollectionById(form.dataset.collectionId) || {};
       const name = collectionName(form.dataset.collectionId);
-      form.querySelector("[data-collection-heading]").textContent = name + "设置";
-      form.querySelector("[data-collection-save]").textContent = "保存" + name + "设置";
+      bind(form.querySelector("[data-collection-heading]"), () => t("{0}设置", name));
+      bind(form.querySelector("[data-collection-save]"), () => t("保存{0}设置", name));
       const jump = document.querySelector(`[data-jump="${form.id}"]`);
       jump.textContent = name;
       jump.title = name;
@@ -1397,20 +1419,20 @@
       form.elements.eyebrow.value = settings.eyebrow || (form.dataset.collectionId === "private-collection" ? "PRIVATE COLLECTION" : "SECRET COLLECTION");
       form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
       const initialCode = form.dataset.collectionId === "private-collection" ? "321" : "123";
-      form.elements.passphrase.placeholder = settings.hasPassphrase
+      bind(form.elements.passphrase, settings.hasPassphrase
         ? "留空保留原密码"
-        : "无默认密码，请设置独立密码";
-      form.elements.passphraseConfirm.placeholder = settings.hasPassphrase
+        : "无默认密码，请设置独立密码", "placeholder");
+      bind(form.elements.passphraseConfirm, settings.hasPassphrase
         ? "修改时请再次输入新密码"
-        : "请再次输入新密码";
+        : "请再次输入新密码", "placeholder");
       const status = form.querySelector("[data-passphrase-status]");
       if (settings.usesDefaultPassphrase) {
-        form.elements.passphrase.placeholder = `留空保留默认密码 ${initialCode}`;
-        status.textContent = `默认密码 ${initialCode} 已公开。请先设置独立密码，再发布、导入或恢复本板块卡片。`;
+        bind(form.elements.passphrase, () => t("留空保留默认密码 {0}", initialCode), "placeholder");
+        bind(status, () => t("默认密码 {0} 已公开。请先设置独立密码，再发布、导入或恢复本板块卡片。", initialCode));
       } else {
-        status.textContent = settings.hasPassphrase
+        bind(status, settings.hasPassphrase
           ? "已设置。请使用与另一板块不同的密码。"
-          : "未设置。启用前请填写两次独立密码。";
+          : "未设置。启用前请填写两次独立密码。");
       }
       form.elements.welcome.value = settings.welcome || "";
       form.elements.enabled.checked = settings.enabled === true;
@@ -1426,25 +1448,29 @@
     setFormBaseline(announcementForm);
     applyFormDraft(noticeForm, state.data.entryNotice || { enabled: false, title: "", text: "", icon: "none", enter: "", exit: "" });
     const world = collectionName("new-world");
-    noticeForm.querySelector("[data-entry-help]").textContent = "仅在「" + world + "」密码验证通过后、显示卡片前弹出。";
+    bind(noticeForm.querySelector("[data-entry-help]"), () => t("仅在「{0}」密码验证通过后、显示卡片前弹出。", world));
     renderNoticeFields();
     setFormBaseline(noticeForm);
 
+    renderSystemStatus();
+  }
+
+  function renderSystemStatus() {
     const system = state.data.systemStatus || {};
     const maintenance = system.lastMaintenanceResult;
     const maintenanceText = system.lastMaintenanceAt
-      ? `${formatDateTime(system.lastMaintenanceAt)} · 清理访问 ${formattedNumber(maintenance?.visitorEvents)}、点击 ${formattedNumber(maintenance?.siteClicks)}、记录 ${formattedNumber(maintenance?.auditLogs)}、版本 ${formattedNumber(maintenance?.contentVersions)}`
-      : "尚未记录；系统每天北京时间 11:17 自动执行";
-    document.querySelector("[data-system-database]").textContent = `D1 数据库：已连接 · 数据结构 v${system.schemaVersion || "?"}`;
-    document.querySelector("[data-system-revision]").textContent = `内容修订：#${formattedNumber(system.contentRevision)}`;
-    document.querySelector("[data-system-capacity]").textContent = `内容容量：${formattedNumber(system.siteCount)} / ${formattedNumber(system.siteLimit)} 张卡片 · ${formattedNumber(system.categoryCount)} / ${formattedNumber(system.categoryLimit)} 个公开分类`;
+      ? t("{0} · 清理访问 {1}、点击 {2}、记录 {3}、版本 {4}", formatDateTime(system.lastMaintenanceAt), formattedNumber(maintenance?.visitorEvents), formattedNumber(maintenance?.siteClicks), formattedNumber(maintenance?.auditLogs), formattedNumber(maintenance?.contentVersions))
+      : t("尚未记录；系统每天北京时间 11:17 自动执行");
+    document.querySelector("[data-system-database]").textContent = t("D1 数据库：已连接 · 数据结构 v{0}", system.schemaVersion || "?");
+    document.querySelector("[data-system-revision]").textContent = t("内容修订：#{0}", formattedNumber(system.contentRevision));
+    document.querySelector("[data-system-capacity]").textContent = t("内容容量：{0} / {1} 张卡片 · {2} / {3} 个公开分类", formattedNumber(system.siteCount), formattedNumber(system.siteLimit), formattedNumber(system.categoryCount), formattedNumber(system.categoryLimit));
     if (system.cardByteLimit) {
-      const warning = system.cardBytes >= system.cardByteLimit * 0.8 ? "（已使用至少 80%，请注意长文本容量）" : "";
-      document.querySelector("[data-system-capacity]").textContent += " · 卡片内容 " + (system.cardBytes / MIB).toFixed(2) + " / " + system.cardByteLimit / MIB + " MiB" + warning + " · 备份导入上限 " + system.backupByteLimit / MIB + " MiB";
-      if (system.schemaVersion < 15) document.querySelector("[data-system-database]").textContent += " · 请先完成 0015 迁移以支持大版本";
+      const warning = system.cardBytes >= system.cardByteLimit * 0.8 ? t("（已使用至少 80%，请注意长文本容量）") : "";
+      document.querySelector("[data-system-capacity]").textContent += " " + t("· 卡片内容") + " " + (system.cardBytes / MIB).toFixed(2) + " / " + system.cardByteLimit / MIB + " MiB" + warning + " " + t("· 备份导入上限") + " " + system.backupByteLimit / MIB + " MiB";
+      if (system.schemaVersion < 15) document.querySelector("[data-system-database]").textContent += " " + t("· 请先完成 0015 迁移以支持大版本");
     }
-    document.querySelector("[data-system-retention]").textContent = `自动清理：访问 ${formattedNumber(system.analyticsRetentionDays)} 天 · 点击 ${formattedNumber(system.clickAnalyticsRetentionDays)} 天 · 修改记录 ${formattedNumber(system.auditRetentionDays)} 天`;
-    document.querySelector("[data-system-maintenance]").textContent = `最近维护：${maintenanceText}`;
+    document.querySelector("[data-system-retention]").textContent = t("自动清理：访问 {0} 天 · 点击 {1} 天 · 修改记录 {2} 天", formattedNumber(system.analyticsRetentionDays), formattedNumber(system.clickAnalyticsRetentionDays), formattedNumber(system.auditRetentionDays));
+    document.querySelector("[data-system-maintenance]").textContent = t("最近维护：{0}", maintenanceText);
   }
 
   function renderAll() {
@@ -1462,7 +1488,7 @@
     if (!value) return "";
     const date = new Date(String(value).includes("T") ? value : `${value.replace(" ", "T")}Z`);
     if (Number.isNaN(date.getTime())) return value;
-    return new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" }).format(date);
+    return new Intl.DateTimeFormat(lang.locale, { dateStyle: "medium", timeStyle: "short" }).format(date);
   }
 
   function localDateValue(date = new Date()) {
@@ -1732,13 +1758,13 @@
     const copy = {
       sites: ["SAKURA 控制台", "内容管理", "管理站点、收藏和草稿，发布后首页自动更新。"],
       analytics: ["匿名访问数据", "访问统计", "查看访问趋势、设备、来源、地区与卡片点击。"],
-      categories: ["分类结构", "分类管理", `管理公开分类、${collectionName("new-world")}和${collectionName("private-collection")}的分类栏。`],
+      categories: ["分类结构", "分类管理", () => t("管理公开分类、{0}和{1}的分类栏。", collectionName("new-world"), collectionName("private-collection"))],
       settings: ["数据与安全", "设置与备份", "管理临时公告、进入提示和隐藏板块，备份数据并查看系统状态。"],
       history: ["版本与审计", "修改记录", "查看、恢复历史内容版本和最近的后台操作。"]
     }[tabId] || ["SAKURA 控制台", "内容管理", "管理网站内容。"];
-    document.querySelector("[data-dashboard-eyebrow]").textContent = copy[0];
-    document.querySelector("[data-dashboard-title]").textContent = copy[1];
-    document.querySelector("[data-dashboard-description]").textContent = copy[2];
+    bind(document.querySelector("[data-dashboard-eyebrow]"), copy[0]);
+    bind(document.querySelector("[data-dashboard-title]"), copy[1]);
+    bind(document.querySelector("[data-dashboard-description]"), copy[2]);
     if (tabId === "analytics") await loadAnalytics();
     if (tabId === "history") await loadVersions();
   }
@@ -1756,11 +1782,11 @@
     siteForm.reset();
     state.editingSiteId = site && !duplicate ? site.id : null;
     state.idTouched = Boolean(site && !duplicate);
-    document.querySelector("[data-site-dialog-title]").textContent = duplicate ? "复制卡片" : site ? "编辑卡片" : "添加卡片";
+    bind(document.querySelector("[data-site-dialog-title]"), duplicate ? "复制卡片" : site ? "编辑卡片" : "添加卡片");
     const fields = siteForm.elements;
     fields.id.disabled = Boolean(site && !duplicate);
     const idHelp = siteForm.querySelector("[data-id-help]");
-    if (idHelp) idHelp.textContent = site && !duplicate ? "卡片 ID 创建后保持不变，不能修改。" : "根据名称或网址自动生成，可在保存前修改。";
+    if (idHelp) bind(idHelp, site && !duplicate ? "卡片 ID 创建后保持不变，不能修改。" : "根据名称或网址自动生成，可在保存前修改。");
     fields.status.value = site?.status || "published";
     fields.maintenanceStatus.value = site?.maintenanceStatus || "normal";
     const position = document.querySelector("[data-site-visibility-filter]").value;
@@ -1772,7 +1798,7 @@
     fields.cardType.value = site?.urlLabel ? "dual" : "single";
     fields.addedAt.value = site?.addedAt || localDateValue();
     if (site) {
-      fields.name.value = duplicate ? `${site.name} 副本` : site.name;
+      fields.name.value = duplicate ? t("{0} 副本", site.name) : site.name;
       fields.id.value = duplicate ? nextUniqueId(`${site.id}-copy`) : site.id;
       fields.description.value = site.description;
       fields.category.value = site.category || state.data.categories[0]?.id || "";
@@ -1838,8 +1864,8 @@
       text.disabled = !active || !copy;
       url.required = !i && !copy;
       text.required = active && copy;
-      name.placeholder = fallback;
-      text.setCustomValidity(active && copy && !text.value.trim() ? "请输入复制内容" : "");
+      bind(name, fallback, "placeholder");
+      text.setCustomValidity(active && copy && !text.value.trim() ? t("请输入复制内容") : "");
     });
     siteForm.querySelector("[data-copy-warning]").hidden = !configs.some((item, i) => item.copy && (!i || dual));
   }
@@ -1851,19 +1877,19 @@
     const hiddenCollection = hidden ? hiddenCollectionById(fields.location.value) : null;
     const category = hidden ? categoriesFor(fields.location.value).find(c => c.id === fields.privateType.value) : categoryById(fields.category.value);
     document.querySelector("[data-preview-icon]").className = `fas ${category?.icon || "fa-link"}`;
-    document.querySelector("[data-preview-name]").textContent = fields.name.value.trim() || "卡片名称";
-    document.querySelector("[data-preview-description]").textContent = fields.description.value.trim() || "卡片描述会显示在这里。";
+    document.querySelector("[data-preview-name]").textContent = fields.name.value.trim() || t("卡片名称");
+    document.querySelector("[data-preview-description]").textContent = fields.description.value.trim() || t("卡片描述会显示在这里。");
     const privateDetails = fields.location.value === "private-collection"
-      ? [fields.privateType.value === "app" ? appStoreRegionNames[fields.appStoreRegion.value] || "地区未设置" : null].filter(Boolean)
+      ? [fields.privateType.value === "app" ? appStoreRegionNames[fields.appStoreRegion.value] || t("地区未设置") : null].filter(Boolean)
       : [];
-    document.querySelector("[data-preview-category]").textContent = hidden ? [hiddenCollection?.name || "隐藏收藏", category?.name, ...privateDetails].join(" · ") : category?.name || "所属分类";
+    document.querySelector("[data-preview-category]").textContent = hidden ? [hiddenCollection?.name || t("隐藏收藏"), category?.name, ...privateDetails].join(" · ") : category?.name || t("所属分类");
     document.querySelector("[data-description-count]").textContent = String(fields.description.value.length);
     preview?.classList.toggle("is-unavailable", fields.maintenanceStatus.value === "unavailable");
     const actions = document.querySelector("[data-preview-actions]");
     actions.replaceChildren();
-    buttonConfigs(fields).forEach(({ copy, label, url }, i) => {
+    buttonConfigs(fields).forEach(({ copy, label, url, name }, i) => {
       if (i && fields.cardType.value !== "dual") return;
-      const action = createElement("span", "", i && !copy && !url.value.trim() ? "暂无" : label);
+      const action = createElement("span", "", i && !copy && !url.value.trim() ? t("暂无") : name.value.trim() || t(label));
       const icon = createElement("i", copy ? "fas fa-copy" : "fas fa-external-link-alt");
       icon.setAttribute("aria-hidden", "true");
       action.prepend(icon);
@@ -1884,7 +1910,7 @@
       const nameClipped = Boolean(fields.name.value.trim()) && (name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1);
       const descriptionClipped = Boolean(fields.description.value.trim()) && description.scrollHeight > description.clientHeight + 1;
       const message = nameClipped && descriptionClipped ? "名称和描述可能被截断" : nameClipped ? "名称可能被截断" : descriptionClipped ? "描述可能被截断" : "预计完整显示";
-      status.textContent = message;
+      bind(status, message);
       status.classList.toggle("is-warning", nameClipped || descriptionClipped);
       preview.classList.toggle("has-overflow-warning", nameClipped || descriptionClipped);
     });
@@ -1926,7 +1952,7 @@
   async function saveSite(event) {
     event.preventDefault();
     const { siteLimit } = contentLimits();
-    if (!state.editingSiteId && state.data.sites.length >= siteLimit) return showToast(`卡片数量已达到 ${siteLimit} 张上限。`, true);
+    if (!state.editingSiteId && state.data.sites.length >= siteLimit) return showToast(t("卡片数量已达到 {0} 张上限。", siteLimit), true);
     const payload = sitePayloadFromForm();
     setFormBusy(siteForm, true);
     try {
@@ -1943,7 +1969,7 @@
   }
 
   async function deleteSite(site) {
-    if (!(await confirmAction("删除卡片", `确定删除“${site.name}”吗？删除后可以通过之前导出的备份恢复。`))) return;
+    if (!(await confirmAction("删除卡片", t("确定删除“{0}”吗？删除后可以通过之前导出的备份恢复。", site.name)))) return;
     try {
       await api(`/api/admin/sites/${encodeURIComponent(site.id)}`, { method: "DELETE" });
       await loadData();
@@ -1967,12 +1993,12 @@
   function openBatchDialog() {
     batchForm.reset();
     state.batchSites = [];
-    document.querySelector("[data-batch-summary]").textContent = "尚未解析";
+    bind(document.querySelector("[data-batch-summary]"), "尚未解析");
     document.querySelector("[data-batch-submit]").disabled = true;
     const preview = document.querySelector("[data-batch-preview]");
     preview.replaceChildren();
     const empty = createElement("div", "panel-empty compact-empty");
-    empty.append(icon("fa-layer-group"), createElement("strong", "", "等待解析卡片数据"));
+    empty.append(icon("fa-layer-group"), createElement("strong", "", () => t("等待解析卡片数据")));
     preview.appendChild(empty);
     batchDialog.showModal();
     syncDialogScrollLock();
@@ -1984,7 +2010,7 @@
     let rows;
     try { rows = JSON.parse(batchForm.elements.json.value); } catch (_) {
       state.batchSites = [];
-      document.querySelector("[data-batch-summary]").textContent = "JSON 格式不正确";
+      bind(document.querySelector("[data-batch-summary]"), "JSON 格式不正确");
       document.querySelector("[data-batch-submit]").disabled = true;
       showToast("批量数据不是有效的 JSON。", true);
       return false;
@@ -1992,66 +2018,68 @@
     try {
       if (!Array.isArray(rows) || !rows.length) throw new Error("请提供至少一张卡片组成的 JSON 数组。");
       const { siteLimit, batchSiteLimit, copyTextLimit } = contentLimits();
-      if (rows.length > batchSiteLimit) throw new Error(`每次最多批量添加 ${batchSiteLimit} 张卡片。`);
-      if (state.data.sites.length + rows.length > siteLimit) throw new Error(`添加后会超过 ${siteLimit} 张卡片上限。`);
+      if (rows.length > batchSiteLimit) throw new Error(t("每次最多批量添加 {0} 张卡片。", batchSiteLimit));
+      if (state.data.sites.length + rows.length > siteLimit) throw new Error(t("添加后会超过 {0} 张卡片上限。", siteLimit));
       const categoryIds = new Set(state.data.categories.map((category) => category.id));
       const knownIds = new Set(state.data.sites.map((site) => site.id));
       const knownNames = new Set(state.data.sites.map((site) => site.name.toLocaleLowerCase("zh-CN")));
       const knownUrls = new Set(state.data.sites.flatMap((site) => [site.url, site.secondaryUrl].filter(Boolean)));
       rows.forEach((row, index) => {
         const number = index + 1;
-        if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error(`第 ${number} 条必须是卡片对象。`);
-        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(row.id || ""))) throw new Error(`第 ${number} 条卡片 ID 不正确。`);
-        if (!String(row.name || "").trim() || !String(row.description || "").trim()) throw new Error(`第 ${number} 条缺少名称或描述。`);
-        if (row.isHidden != null && typeof row.isHidden !== "boolean") throw new Error(`第 ${number} 条卡片隐藏状态必须为布尔值。`);
-        if (!row.isHidden && row.hiddenCollectionId != null) throw new Error(`第 ${number} 条公开卡片不能指定隐藏板块。`);
-        if (siteScope(row) !== "new-world" && row.hiddenCategoryId != null) throw new Error(`第 ${number} 条资源分类与板块不匹配。`);
-        if (!row.isHidden && !categoryIds.has(row.category)) throw new Error(`第 ${number} 条所属分类不存在。`);
-        if (row.isHidden && !hiddenCollectionById(siteScope(row))) throw new Error(`第 ${number} 条隐藏收藏不存在。`);
+        if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error(t("第 {0} 条", number) + " " + t("必须是卡片对象。"));
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(row.id || ""))) throw new Error(t("第 {0} 条", number) + " " + t("卡片 ID 不正确。"));
+        if (!String(row.name || "").trim() || !String(row.description || "").trim()) throw new Error(t("第 {0} 条", number) + " " + t("缺少名称或描述。"));
+        if (row.isHidden != null && typeof row.isHidden !== "boolean") throw new Error(t("第 {0} 条", number) + " " + t("卡片隐藏状态必须为布尔值。"));
+        if (!row.isHidden && row.hiddenCollectionId != null) throw new Error(t("第 {0} 条", number) + " " + t("公开卡片不能指定隐藏板块。"));
+        if (siteScope(row) !== "new-world" && row.hiddenCategoryId != null) throw new Error(t("第 {0} 条", number) + " " + t("资源分类与板块不匹配。"));
+        if (!row.isHidden && !categoryIds.has(row.category)) throw new Error(t("第 {0} 条", number) + " " + t("所属分类不存在。"));
+        if (row.isHidden && !hiddenCollectionById(siteScope(row))) throw new Error(t("第 {0} 条", number) + " " + t("隐藏收藏不存在。"));
         if (row.isHidden) {
           const scope = siteScope(row);
           const key = siteCategory(row);
-          if (!categoriesFor(scope).some(c => c.id !== "all" && c.id === key)) throw new Error(`第 ${number} 条所属分类不存在。`);
+          if (!categoriesFor(scope).some(c => c.id !== "all" && c.id === key)) throw new Error(t("第 {0} 条", number) + " " + t("所属分类不存在。"));
         }
-        if (row.hiddenCollectionId !== "private-collection" && row.privateType != null) throw new Error(`第 ${number} 条只有「${collectionName("private-collection")}」可设置私人类型。`);
-        if (row.hiddenCollectionId !== "private-collection" && row.appStoreRegion != null) throw new Error(`第 ${number} 条只有「${collectionName("private-collection")}」应用可设置 App Store 地区。`);
-        if (row.appStoreRegion != null && (row.privateType !== "app" || !new Set(["cn", "us"]).has(row.appStoreRegion))) throw new Error(`第 ${number} 条 App Store 地区不正确。`);
+        if (row.hiddenCollectionId !== "private-collection" && row.privateType != null) throw new Error(t("第 {0} 条", number) + " " + t("只有「{0}」可设置私人类型。", collectionName("private-collection")));
+        if (row.hiddenCollectionId !== "private-collection" && row.appStoreRegion != null) throw new Error(t("第 {0} 条", number) + " " + t("只有「{0}」应用可设置 App Store 地区。", collectionName("private-collection")));
+        if (row.appStoreRegion != null && (row.privateType !== "app" || !new Set(["cn", "us"]).has(row.appStoreRegion))) throw new Error(t("第 {0} 条", number) + " " + t("App Store 地区不正确。"));
         for (const [url, text] of [[row.url, row.copyText], [row.secondaryUrl, row.secondaryCopyText]]) {
           if (text != null && (url || typeof text !== "string" || !text.trim() || text.length > copyTextLimit)) {
-            throw new Error(`第 ${number} 条复制内容须为 1–${copyTextLimit} 个字符，且不能同时填写链接。`);
+            throw new Error(t("第 {0} 条", number) + " " + t("复制内容须为 1–{0} 个字符，且不能同时填写链接。", copyTextLimit));
           }
         }
-        if (!row.url && !row.copyText) throw new Error(`第 ${number} 条缺少第一个按钮的链接或复制内容。`);
-        if (row.singleLabel && row.urlLabel) throw new Error(`第 ${number} 条不能同时填写单按钮和双按钮名称。`);
+        if (!row.url && !row.copyText) throw new Error(t("第 {0} 条", number) + " " + t("缺少第一个按钮的链接或复制内容。"));
+        if (row.singleLabel && row.urlLabel) throw new Error(t("第 {0} 条", number) + " " + t("不能同时填写单按钮和双按钮名称。"));
         const urls = [row.url, row.secondaryUrl].filter(Boolean);
         urls.forEach((value) => {
           let parsed;
-          try { parsed = new URL(value); } catch (_) { throw new Error(`第 ${number} 条链接格式不正确。`); }
-          if (!new Set(["http:", "https:"]).has(parsed.protocol)) throw new Error(`第 ${number} 条链接必须使用 HTTP(S)。`);
+          try { parsed = new URL(value); } catch (_) { throw new Error(t("第 {0} 条", number) + " " + t("链接格式不正确。")); }
+          if (!new Set(["http:", "https:"]).has(parsed.protocol)) throw new Error(t("第 {0} 条", number) + " " + t("链接必须使用 HTTP(S)。"));
         });
-        if (Boolean(row.secondaryUrl || row.secondaryCopyText) !== Boolean(row.secondaryUrlLabel) || (row.secondaryUrlLabel && !row.urlLabel)) throw new Error(`第 ${number} 条设置第二个按钮时请填写两个按钮名称及对应的链接或复制内容。`);
+        if (Boolean(row.secondaryUrl || row.secondaryCopyText) !== Boolean(row.secondaryUrlLabel) || (row.secondaryUrlLabel && !row.urlLabel)) throw new Error(t("第 {0} 条", number) + " " + t("设置第二个按钮时请填写两个按钮名称及对应的链接或复制内容。"));
         const nameKey = String(row.name).trim().toLocaleLowerCase("zh-CN");
-        if (knownIds.has(row.id) || knownNames.has(nameKey)) throw new Error(`第 ${number} 条 ID 或名称与现有卡片重复。`);
-        if (urls.some((url) => knownUrls.has(url))) throw new Error(`第 ${number} 条链接与现有卡片重复。`);
+        if (knownIds.has(row.id) || knownNames.has(nameKey)) throw new Error(t("第 {0} 条", number) + " " + t("ID 或名称与现有卡片重复。"));
+        if (urls.some((url) => knownUrls.has(url))) throw new Error(t("第 {0} 条", number) + " " + t("链接与现有卡片重复。"));
         knownIds.add(row.id);
         knownNames.add(nameKey);
         urls.forEach((url) => knownUrls.add(url));
       });
     } catch (error) {
       state.batchSites = [];
-      document.querySelector("[data-batch-summary]").textContent = error.message;
+      bind(document.querySelector("[data-batch-summary]"), () => lang.message(error.message));
       document.querySelector("[data-batch-submit]").disabled = true;
       showToast(error.message, true);
       return false;
     }
     state.batchSites = rows;
-    document.querySelector("[data-batch-summary]").textContent = `已解析 ${rows.length} 张卡片`;
+    bind(document.querySelector("[data-batch-summary]"), () => t("已解析 {0} 张卡片", rows.length));
     document.querySelector("[data-batch-submit]").disabled = false;
     const preview = document.querySelector("[data-batch-preview]");
     const tableWrap = createElement("div", "table-wrap");
     const table = createElement("table", "data-table batch-preview-table");
     const head = document.createElement("thead");
-    head.innerHTML = "<tr><th>卡片</th><th>位置 / 分类</th><th>按钮</th><th>状态</th></tr>";
+    const headings = document.createElement("tr");
+    for (const key of ["卡片", "位置 / 分类", "按钮", "状态"]) headings.append(bind(document.createElement("th"), key));
+    head.append(headings);
     const body = document.createElement("tbody");
     rows.forEach((site) => {
       const row = document.createElement("tr");
@@ -2059,14 +2087,17 @@
       const copy = createElement("div", "site-cell-copy");
       copy.append(createElement("strong", "", site.name), createElement("span", "", site.id));
       card.appendChild(copy);
-      const privateDetails = site.isHidden ? [siteCategoryName(site), site.privateType === "app" ? appStoreRegionNames[site.appStoreRegion] || "地区未设置" : null].filter(Boolean) : [];
-      const categoryText = site.isHidden ? [hiddenCollectionById(siteScope(site))?.name || "隐藏收藏", ...privateDetails].join(" · ") : categoryById(site.category)?.name || site.category;
+      const privateDetails = () => site.isHidden ? [siteCategoryName(site), site.privateType === "app" ? appStoreRegionNames[site.appStoreRegion] || t("地区未设置") : null].filter(Boolean) : [];
+      const categoryText = () => site.isHidden ? [hiddenCollectionById(siteScope(site))?.name || t("隐藏收藏"), ...privateDetails()].join(" · ") : categoryById(site.category)?.name || site.category;
       const category = createElement("td", "", categoryText);
       category.dataset.label = "位置";
-      const buttons = createElement("td", "", site.urlLabel ? "双按钮" : "单按钮");
+      bind(category, "位置", "data-local-label");
+      const buttons = createElement("td", "", () => t(site.urlLabel ? "双按钮" : "单按钮"));
       buttons.dataset.label = "按钮";
-      const status = createElement("td", "", `${site.status === "draft" ? "草稿" : "发布"} · ${{ review: "待复查", unavailable: "临时失效" }[site.maintenanceStatus] || "正常"}`);
+      bind(buttons, "按钮", "data-local-label");
+      const status = createElement("td", "", () => t(site.status === "draft" ? "草稿" : "发布") + " · " + t({ review: "待复查", unavailable: "临时失效" }[site.maintenanceStatus] || "正常"));
       status.dataset.label = "状态";
+      bind(status, "状态", "data-local-label");
       row.append(card, category, buttons, status);
       body.appendChild(row);
     });
@@ -2085,7 +2116,7 @@
       setFormBaseline(batchForm);
       batchDialog.close();
       await loadData();
-      showToast(`已批量添加 ${payload.created} 张卡片。`);
+      showToast(t("已批量添加 {0} 张卡片。", payload.created));
     } catch (error) { if (!(await handleContentConflict(error, "batch"))) showToast(error.message, true); }
     finally { setFormBusy(batchForm, false); }
   }
@@ -2129,7 +2160,7 @@
     }
     const first = query || selected.slice(3);
     if (matches.includes(first)) matches.unshift(...matches.splice(matches.indexOf(first), 1));
-    iconCount.textContent = query ? (matches.length ? "找到 " + matches.length + " 个图标" : "没有匹配的图标，试试英文名称或其他关键词。") : "常用优先 · 共 " + matches.length + " 个图标";
+    bind(iconCount, () => query ? (matches.length ? t("找到 {0} 个图标", matches.length) : t("没有匹配的图标，试试英文名称或其他关键词。")) : t("常用优先 · 共 {0} 个图标", matches.length));
     const nodes = matches.slice(0, limit).map(name => {
       const special = name === "none" || name === "18+";
       const code = special ? name : "fa-" + name;
@@ -2138,7 +2169,7 @@
       button.title = code;
       button.setAttribute("aria-label", code);
       button.setAttribute("aria-pressed", String(code === selected));
-      if (special) button.textContent = name === "none" ? "无图标" : name;
+      if (special) bind(button, name === "none" ? "无图标" : name);
       else button.append(icon(code), createElement("span", "", name));
       button.addEventListener("click", () => {
         iconTarget.value = code;
@@ -2148,7 +2179,7 @@
       return button;
     });
     if (matches.length > limit) {
-      const more = createElement("button", "secondary-button", "显示更多");
+      const more = createElement("button", "secondary-button", () => t("显示更多"));
       more.type = "button";
       more.addEventListener("click", () => {
         renderIconChoices(limit + 60);
@@ -2164,12 +2195,12 @@
   });
   async function openIconLibrary(field) {
     iconTarget = field;
-    document.getElementById("icon-title").textContent = field === noticeForm.elements.icon ? "选择提示图标" : "选择分类图标";
+    bind(document.getElementById("icon-title"), field === noticeForm.elements.icon ? "选择提示图标" : "选择分类图标");
     iconSearch.value = "";
     iconDialog.showModal();
     iconGrid.scrollTop = 0;
     if (!iconNames) {
-      iconCount.textContent = "正在加载图标…";
+      bind(iconCount, "正在加载图标…");
       try {
         const response = await fetch("./solid-icons.json");
         if (!response.ok) throw new Error();
@@ -2177,7 +2208,7 @@
         const common = Object.keys(iconKeywords).filter(name => names.includes(name));
         iconNames = [...new Set([...common, ...names])];
       } catch {
-        iconCount.textContent = "图标库加载失败，请关闭后重试，或手动输入代码。";
+        bind(iconCount, "图标库加载失败，请关闭后重试，或手动输入代码。");
         return;
       }
     }
@@ -2204,7 +2235,7 @@
     const system = category?.id === "all";
     categoryForm.reset();
     state.editingCategoryId = category?.id || null;
-    document.querySelector("[data-category-dialog-title]").textContent = system ? "编辑全部入口" : category ? "编辑分类" : "添加分类";
+    bind(document.querySelector("[data-category-dialog-title]"), system ? "编辑全部入口" : category ? "编辑分类" : "添加分类");
     const fields = categoryForm.elements;
     fields.id.closest("label").hidden = system;
     fields.isVisible.closest("label").hidden = system;
@@ -2237,7 +2268,7 @@
     event.preventDefault();
     const { categoryLimit } = contentLimits();
     if (!state.editingCategoryId && categoriesFor(categoryScopeId()).length - 1 >= categoryLimit) {
-      return showToast(`每个板块最多包含 ${categoryLimit} 个普通分类。`, true);
+      return showToast(t("每个板块最多包含 {0} 个普通分类。", categoryLimit), true);
     }
     const fields = categoryForm.elements;
     const payload = {
@@ -2261,10 +2292,10 @@
   async function deleteCategory(category) {
     const count = state.data.sites.filter((site) => siteScope(site) === categoryScopeId() && siteCategory(site) === category.id).length;
     if (count) {
-      showToast(`“${category.name}”中还有 ${count} 张卡片，请先移动或删除。`, true);
+      showToast(t("“{0}”中还有 {1} 张卡片，请先移动或删除。", category.name, count), true);
       return;
     }
-    if (!(await confirmAction("删除分类", `确定删除空分类“${category.name}”吗？`))) return;
+    if (!(await confirmAction("删除分类", t("确定删除空分类“{0}”吗？", category.name)))) return;
     try {
       await api(categoryEndpoint(category.id), { method: "DELETE" });
       await loadData();
@@ -2288,8 +2319,8 @@
 
   function confirmAction(title, message) {
     if (confirmDialog.open) return Promise.resolve(false);
-    document.querySelector("[data-confirm-title]").textContent = title;
-    document.querySelector("[data-confirm-message]").textContent = message;
+    bind(document.querySelector("[data-confirm-title]"), title);
+    bind(document.querySelector("[data-confirm-message]"), () => lang.message(message));
     confirmDialog.returnValue = "";
     confirmDialog.showModal();
     syncDialogScrollLock();
@@ -2322,7 +2353,7 @@
       } });
       form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
       await reloadSettingsAfterSave(form);
-      showToast(`${collectionName(collectionId)}设置已保存。`);
+      showToast(t("{0}设置已保存。", collectionName(collectionId)));
     } catch (error) { if (!(await handleContentConflict(error, `settings:${collectionId}`))) showToast(error.message, true); }
     finally { setFormBusy(form, false); }
   }
@@ -2347,7 +2378,7 @@
     const code = field.value;
     noticeForm.querySelector("[data-notice-count]").textContent = String(text.value.length);
     noticeForm.querySelector("[data-notice-icon]").replaceChildren(
-      code === "none" ? "无图标" : code === "18+" ? code : icon(code)
+      code === "none" ? t("无图标") : code === "18+" ? code : icon(code)
     );
   }
 
@@ -2396,7 +2427,9 @@
     const text = announcementForm.elements.text.value.trim();
     document.querySelector("[data-announcement-count]").textContent = String(announcementForm.elements.text.value.length);
     const preview = document.querySelector("[data-announcement-preview]");
-    preview.querySelector("span").textContent = text || "公告预览会显示在这里。";
+    const label = preview.querySelector("span");
+    if (text) lang.raw(label, text);
+    else bind(label, "公告预览会显示在这里。");
     preview.classList.toggle("is-empty", !text);
   }
 
@@ -2453,7 +2486,7 @@
     if (!file) return;
     const epoch = sessionEpoch;
     const maxBytes = contentLimits().backupByteLimit;
-    if (file.size > maxBytes) { showToast("备份文件不能超过 " + maxBytes / MIB + " MiB。", true); return; }
+    if (file.size > maxBytes) { showToast(t("备份文件不能超过") + " " + maxBytes / MIB + " MiB", true); return; }
     let backup;
     try { backup = JSON.parse(await file.text()); } catch (_) { showToast("选择的文件不是有效 JSON。", true); return; }
     if (epoch !== sessionEpoch) return;
@@ -2468,7 +2501,7 @@
     try {
       const { payload } = await api("/api/admin/import", { method: "POST", body: backup });
       await loadData();
-      showToast(`已导入 ${payload.categories} 个分类和 ${payload.sites} 张卡片。`);
+      showToast(t("已导入 {0} 个分类和 {1} 张卡片。", payload.categories, payload.sites));
     } catch (error) { if (!(await handleContentConflict(error))) showToast(error.message, true); }
   }
 
@@ -2481,7 +2514,7 @@
     passwordToggle.disabled = true;
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
-    button.querySelector("span").textContent = "登录中…";
+    bind(button.querySelector("span"), "登录中…");
     try {
       const { payload } = await api("/api/admin/login", { method: "POST", body: {
         username: loginForm.elements.username.value,
@@ -2499,7 +2532,7 @@
     } finally {
       passwordToggle.disabled = false;
       button.removeAttribute("aria-busy");
-      button.querySelector("span").textContent = "登录";
+      bind(button.querySelector("span"), "登录");
       button.disabled = false;
     }
   });
@@ -2522,6 +2555,25 @@
     if (!logoutFailed) showToast("已安全退出后台。");
   });
   setupAdminThemeControls();
+  window.addEventListener("sakura-locale-ready", () => {
+    updateCountries();
+    numberFormatter = new Intl.NumberFormat(lang.locale);
+  });
+  window.addEventListener("sakura-language", () => {
+    for (const field of document.querySelectorAll("#site-filters select")) field.title = field.selectedOptions[0]?.text || "";
+    if (state.csrf) {
+      renderSystemStatus();
+      updateCardPreview();
+      renderNoticeFields();
+      for (const field of [siteForm.elements.copyText, siteForm.elements.secondaryCopyText]) {
+        if (field.validity.customError) field.setCustomValidity(t("请输入复制内容"));
+      }
+    }
+    positionSelection();
+    positionJump();
+    scheduleMobileLayout();
+  });
+
   document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => selectTab(button.dataset.tab)));
   document.querySelector("[data-add-site]")?.addEventListener("click", () => openSiteDialog());
   document.querySelector("[data-batch-add]")?.addEventListener("click", openBatchDialog);
@@ -2562,16 +2614,16 @@
     if (event.target === fields.id) {
       state.idTouched = true;
       const idHelp = siteForm.querySelector("[data-id-help]");
-      if (idHelp) idHelp.textContent = "已手动修改，创建后将保持不变。";
+      if (idHelp) bind(idHelp, "已手动修改，创建后将保持不变。");
     }
     if (!state.editingSiteId && !state.idTouched && (event.target === fields.name || event.target === fields.url || event.target === fields.primaryKind)) {
       const generated = adminCore?.preferredSiteId(fields.name.value, fields.primaryKind.value === "copy" ? "" : fields.url.value) || (fields.primaryKind.value === "copy" ? "copy" : "");
       fields.id.value = nextUniqueId(generated);
       const idHelp = siteForm.querySelector("[data-id-help]");
-      if (idHelp) idHelp.textContent = generated ? "已自动生成，可在保存前修改；创建后保持不变。" : "填写名称和网址后将自动生成。";
+      if (idHelp) bind(idHelp, generated ? "已自动生成，可在保存前修改；创建后保持不变。" : "填写名称和网址后将自动生成。");
     }
     if ([...fields.cardType, ...siteForm.elements.location].includes(event.target)) updateSiteFormVisibility();
-    if (event.target === fields.copyText || event.target === fields.secondaryCopyText) event.target.setCustomValidity(event.target.value.trim() ? "" : "请输入复制内容");
+    if (event.target === fields.copyText || event.target === fields.secondaryCopyText) event.target.setCustomValidity(event.target.value.trim() ? "" : t("请输入复制内容"));
     updateCardPreview();
   });
   siteForm?.addEventListener("change", () => { updateSiteFormVisibility(); updateCardPreview(); });
