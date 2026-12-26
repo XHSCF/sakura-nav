@@ -1613,21 +1613,23 @@
     const top = header.offsetHeight + (mobile.matches ? navigation.offsetHeight : 0);
     root.style.setProperty("--admin-nav", top + "px");
     updateSettingsNavigation();
+    const editing = document.activeElement?.matches("input:not([type=checkbox],[type=radio]), textarea");
+    const distance = Math.max(root.scrollHeight, document.body.scrollHeight) - innerHeight;
+    const progress = distance > 0 ? Math.min(1, Math.max(0, scrollY / distance)) : 0;
+    backTop.style.setProperty("--scroll-progress", progress * 360 + "deg");
+    backTop.classList.toggle("is-visible", distance > 0 && scrollY > 520 && navigation.offsetHeight > 0 &&
+      !editing && selectionActions.hidden && !document.querySelector("dialog[open]"));
     if (!mobile.matches) {
-      backTop.hidden = true;
       root.classList.remove("keyboard-open");
       return;
     }
     const height = viewport?.height || innerHeight;
-    const editing = document.activeElement?.matches("input:not([type=checkbox],[type=radio]), textarea");
     const keyboard = editing && (innerHeight - height > 100 || height < 480);
     root.classList.toggle("keyboard-open", Boolean(keyboard));
     root.style.setProperty("--admin-head", header.offsetHeight + "px");
     root.style.setProperty("--admin-view", height + "px");
     root.style.setProperty("--admin-offset", (viewport?.offsetTop || 0) + "px");
     root.style.setProperty("--selection-height", selectionActions.offsetHeight + "px");
-    backTop.hidden = !navigation.offsetHeight || scrollY < height || editing ||
-      !selectionActions.hidden || Boolean(document.querySelector("dialog[open]"));
   }
 
   function updateSettingsNavigation() {
@@ -1688,7 +1690,7 @@
     const jumpObserver = new ResizeObserver(() => positionJump());
     for (const node of [jumps, ...jumpButtons]) jumpObserver.observe(node);
     const mobileObserver = new ResizeObserver(scheduleMobileLayout);
-    for (const node of [header, navigation, jumps, selectionActions]) mobileObserver.observe(node);
+    for (const node of [header, navigation, jumps, selectionActions, document.body]) mobileObserver.observe(node);
   }
   backTop.addEventListener("click", () => {
     followScroll();
