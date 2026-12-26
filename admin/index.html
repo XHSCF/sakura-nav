@@ -206,14 +206,16 @@
         </section>
 
         <section class="admin-panel settings-grid" data-panel="settings" hidden>
-          <nav class="settings-jumps full-settings-card" aria-label="设置快捷定位">
-            <button type="button" data-jump="notice">临时公告</button>
-            <button type="button" data-jump="entry-notice">进入提示</button>
-            <button type="button" data-jump="world"></button>
-            <button type="button" data-jump="private"></button>
-            <button type="button" data-jump="backup">数据备份</button>
-            <button type="button" data-jump="system">系统状态</button>
-          </nav>
+          <div class="settings-dock full-settings-card">
+            <nav class="settings-jumps" aria-label="设置快捷定位">
+              <button type="button" data-jump="notice">临时公告</button>
+              <button type="button" data-jump="entry-notice">进入提示</button>
+              <button type="button" data-jump="world"></button>
+              <button type="button" data-jump="private"></button>
+              <button type="button" data-jump="backup">数据备份</button>
+              <button type="button" data-jump="system">系统状态</button>
+            </nav>
+          </div>
           <form id="notice" class="settings-card notice-settings admin-form" data-announcement-form>
             <div class="panel-heading compact-heading"><div><h2>临时公告</h2><p>前台只显示当前有效的一条纯文本公告，到期后自动下线。</p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
             <div class="form-grid two-columns">

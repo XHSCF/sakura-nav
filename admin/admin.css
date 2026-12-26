@@ -1248,21 +1248,30 @@ dialog .toast { bottom: 88px; }
 [data-clear-search], [data-reset-filters], .back-to-top { display: none; }
 
 @media (max-width: 980px) {
-  :root { --admin-nav: 120px; --admin-view: 100dvh; }
+  :root { --admin-nav: 120px; --toolbar-gap: 10px; --settings-offset: calc(var(--admin-nav) + var(--toolbar-gap) + 48px + 12px); --admin-view: 100dvh; }
   .admin-sidebar { top: var(--admin-head,62px); }
   .admin-main [data-panel] { scroll-margin-top: calc(var(--admin-nav) + 6px); }
-  .settings-jumps, .filter-toolbar, [data-panel=categories] > .panel-heading, .analytics-controls {
-    position: sticky; top: var(--admin-nav); z-index: 9;
+  .settings-dock {
+    min-width: 0; position: sticky; top: var(--admin-nav); z-index: 9;
+    padding: var(--toolbar-gap) 0 12px; background: var(--bg);
+    margin-bottom: -16px; /* Replace the settings grid gap with opaque padding. */
+  }
+  .filter-toolbar, [data-panel=categories] > .panel-heading, .analytics-controls {
+    position: sticky; top: calc(var(--admin-nav) + var(--toolbar-gap)); z-index: 9;
     background: var(--surface-solid); padding-block: 6px; isolation: isolate;
   }
+  .filter-toolbar::before, [data-panel=categories] > .panel-heading::before, .analytics-controls::before {
+    content: ""; position: absolute; inset: auto 0 100%; height: var(--toolbar-gap);
+    background: var(--surface-solid); pointer-events: none;
+  }
   .settings-jumps {
-    display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    position: relative; height: 48px; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
     padding: 3px; gap: 3px; border-radius: 24px; box-shadow: var(--panel-shadow);
   }
   .settings-jumps::-webkit-scrollbar { display: none; }
   .settings-jumps button { flex: 1 0 auto; max-width: 80%; min-height: 40px; padding: 6px 12px; font-size: 13px; }
   .settings-jumps button[aria-current] { background: var(--primary-soft); color: var(--primary-strong); }
-  .settings-grid .settings-card { scroll-margin-top: calc(var(--admin-nav) + 60px); }
+  .settings-grid .settings-card { scroll-margin-top: var(--settings-offset); }
   @supports (backdrop-filter: blur(16px)) and (background: color-mix(in srgb, white, transparent)) {
     @media (prefers-reduced-transparency: no-preference) {
       .settings-jumps { background: color-mix(in srgb,var(--surface-solid) 92%,transparent); backdrop-filter: blur(16px); }
@@ -1291,7 +1300,7 @@ dialog .toast { bottom: 88px; }
   .filter-toggle[aria-expanded=false] + #site-filters { display: none; }
   .filter-toolbar #site-filters, .filter-toolbar #site-filters:has(select[data-site-region-filter]:not([hidden])) {
     grid-column: 1/-1; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px;
-    max-height: max(56px,calc(var(--admin-view) - var(--admin-nav) - 125px));
+    max-height: max(56px,calc(var(--admin-view) - var(--admin-nav) - var(--toolbar-gap) - 125px));
     overflow-y: auto; overscroll-behavior: contain;
   }
   [data-reset-filters] { display: inline-flex; grid-column: -2/-1; }
@@ -1330,7 +1339,7 @@ dialog .toast { bottom: 88px; }
   .admin-dialog .dialog-scroll { padding-block: 14px 20px; }
   .admin-dialog .icon-close, .admin-dialog .dialog-footer button { min-height: 44px; }
   .admin-dialog .icon-close { width: 44px; }
-  .settings-card :is(input,textarea,select) { scroll-margin-top: calc(var(--admin-nav) + 68px); }
+  .settings-card :is(input,textarea,select) { scroll-margin-top: var(--settings-offset); }
 }
 @media (max-width: 680px) {
   /* Keep the floating shortcut in the header gap, clear of edit/delete controls. */

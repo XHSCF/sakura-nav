@@ -1576,7 +1576,7 @@
     backTop.hidden = !navigation.offsetHeight || scrollY < height || editing ||
       !selectionActions.hidden || Boolean(document.querySelector("dialog[open]"));
     if (jumps.offsetHeight) {
-      const anchor = top + jumps.offsetHeight + 14;
+      const anchor = parseFloat(getComputedStyle(sections[0]).scrollMarginTop) + 2;
       const atEnd = scrollY + innerHeight >= root.scrollHeight - 2;
       const tops = sections.map(section => section.getBoundingClientRect().top);
       const index = adminCore.activeSection(tops, anchor, atEnd);
@@ -1604,7 +1604,7 @@
       if (rect.top < area.top || rect.height > area.height) scroller.scrollTop += rect.top - area.top - 8;
       else if (rect.bottom > area.bottom) scroller.scrollTop += rect.bottom - area.bottom + 8;
     } else if (field.closest(".settings-card")) {
-      const top = jumps.getBoundingClientRect().bottom + 10;
+      const top = jumps.getBoundingClientRect().bottom + 12;
       const bottom = (viewport?.height || innerHeight) + (viewport?.offsetTop || 0) - 10;
       if (rect.top < top) window.scrollBy(0, rect.top - top);
       else if (rect.bottom > bottom) window.scrollBy(0, Math.min(rect.top - top, rect.bottom - bottom));
