@@ -666,6 +666,10 @@
     return state.data.hiddenCollections.find((collection) => collection.id === id);
   }
 
+  function collectionName(id) {
+    return hiddenCollectionById(id)?.name || (id === "private-collection" ? "私人收藏" : "新世界");
+  }
+
   function privateTypeDefinitions() {
     return hiddenCollectionById("private-collection")?.privateTypes || defaultPrivateTypes;
   }
@@ -924,7 +928,10 @@
     scopeControl.dataset.categoryScope = state.categoryScope;
     scopeControl.querySelectorAll("button").forEach(button => {
       button.setAttribute("aria-pressed", String(button.dataset.scope === state.categoryScope));
-      button.querySelector("span").textContent = categoriesFor(categoryScopeId(button.dataset.scope)).filter(c => c.id !== "all").length;
+      const id = categoryScopeId(button.dataset.scope);
+      const label = button.querySelector("[data-scope-name]");
+      if (label) label.textContent = collectionName(id);
+      button.querySelector("[data-scope-count]").textContent = categoriesFor(id).filter(c => c.id !== "all").length;
     });
     document.querySelector("[data-category-help]").textContent = "点击数量查看卡片（含草稿）。前台自动隐藏空分类，删除前请先移走全部卡片。";
     const list = document.querySelector("[data-category-list]");
@@ -965,7 +972,7 @@
 
   function auditDescription(log) {
     const actions = { create: "新增", "batch-create": "批量新增", update: "修改", delete: "删除", clear: "清空", import: "导入", restore: "恢复", seed: "初始化" };
-    const types = { "private-type": "私人收藏分类", "hidden-collection": "隐藏收藏", "click-analytics": "点击统计", site: "卡片", category: "分类", settings: "设置", announcement: "公告", "entry-notice": "进入提示", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
+    const types = { "private-type": collectionName("private-collection") + "分类", "hidden-collection": "隐藏收藏", "click-analytics": "点击统计", site: "卡片", category: "分类", settings: "设置", announcement: "公告", "entry-notice": "进入提示", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
     if (log.action === "move") return `移动 ${log.details?.count} 张卡片至「${log.details?.name || log.details?.target}」`;
     if (log.action === "reorder") return `调整${types[log.entityType] || "内容"}顺序`;
     const name = log.details?.name ? `“${log.details.name}”` : log.entityId;
@@ -1324,6 +1331,12 @@
   function renderSettings() {
     hiddenSettingsForms.forEach((form) => {
       const settings = hiddenCollectionById(form.dataset.collectionId) || {};
+      const name = collectionName(form.dataset.collectionId);
+      form.querySelector("[data-collection-heading]").textContent = name + "设置";
+      form.querySelector("[data-collection-save]").textContent = "保存" + name + "设置";
+      const jump = document.querySelector(`[data-jump="${form.id}"]`);
+      jump.textContent = name;
+      jump.title = name;
       form.elements.name.value = settings.name || "";
       form.elements.icon.value = settings.icon || (form.dataset.collectionId === "private-collection" ? "fa-lock" : "fa-door-open");
       form.elements.eyebrow.value = settings.eyebrow || (form.dataset.collectionId === "private-collection" ? "PRIVATE COLLECTION" : "SECRET COLLECTION");
@@ -1357,7 +1370,7 @@
     renderAnnouncementPreview();
     setFormBaseline(announcementForm);
     applyFormDraft(noticeForm, state.data.entryNotice || { enabled: false, title: "", text: "", icon: "none", enter: "", exit: "" });
-    const world = hiddenCollectionById("new-world")?.name || "新世界";
+    const world = collectionName("new-world");
     noticeForm.querySelector("[data-entry-help]").textContent = "仅在「" + world + "」密码验证通过后、显示卡片前弹出。";
     renderNoticeFields();
     setFormBaseline(noticeForm);
@@ -1471,8 +1484,8 @@
     const copy = {
       sites: ["SAKURA 控制台", "内容管理", "管理站点、收藏和草稿，发布后首页自动更新。"],
       analytics: ["匿名访问数据", "访问统计", "查看访问趋势、设备、来源、地区与卡片点击。"],
-      categories: ["分类结构", "分类管理", "管理公开分类、隐藏资源和私人收藏的分类栏。"],
-      settings: ["数据与安全", "设置与备份", "管理临时公告、隐藏收藏入口、数据库备份和部署状态。"],
+      categories: ["分类结构", "分类管理", `管理公开分类、${collectionName("new-world")}和${collectionName("private-collection")}的分类栏。`],
+      settings: ["数据与安全", "设置与备份", "管理临时公告、进入提示和隐藏板块，备份数据并查看系统状态。"],
       history: ["版本与审计", "修改记录", "查看、恢复历史内容版本和最近的后台操作。"]
     }[tabId] || ["SAKURA 控制台", "内容管理", "管理网站内容。"];
     document.querySelector("[data-dashboard-eyebrow]").textContent = copy[0];
@@ -1752,8 +1765,8 @@
           const key = siteCategory(row);
           if (!categoriesFor(scope).some(c => c.id !== "all" && c.id === key)) throw new Error(`第 ${number} 条所属分类不存在。`);
         }
-        if (row.hiddenCollectionId !== "private-collection" && row.privateType != null) throw new Error(`第 ${number} 条只有私人收藏可设置私人类型。`);
-        if (row.hiddenCollectionId !== "private-collection" && row.appStoreRegion != null) throw new Error(`第 ${number} 条只有私人收藏应用可设置 App Store 地区。`);
+        if (row.hiddenCollectionId !== "private-collection" && row.privateType != null) throw new Error(`第 ${number} 条只有「${collectionName("private-collection")}」可设置私人类型。`);
+        if (row.hiddenCollectionId !== "private-collection" && row.appStoreRegion != null) throw new Error(`第 ${number} 条只有「${collectionName("private-collection")}」应用可设置 App Store 地区。`);
         if (row.appStoreRegion != null && (row.privateType !== "app" || !new Set(["cn", "us"]).has(row.appStoreRegion))) throw new Error(`第 ${number} 条 App Store 地区不正确。`);
         for (const [url, text] of [[row.url, row.copyText], [row.secondaryUrl, row.secondaryCopyText]]) {
           if (text != null && (url || typeof text !== "string" || !text.trim() || text.length > copyTextLimit)) {
@@ -2061,7 +2074,7 @@
       } });
       form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
       await reloadSettingsAfterSave(form);
-      showToast(`${existing?.name || "隐藏收藏"}设置已保存。`);
+      showToast(`${collectionName(collectionId)}设置已保存。`);
     } catch (error) { if (!(await handleContentConflict(error, `settings:${collectionId}`))) showToast(error.message, true); }
     finally { setFormBusy(form, false); }
   }
@@ -2199,7 +2212,7 @@
     try {
       await api("/api/admin/import/validate", { method: "POST", body: backup });
     } catch (error) { showToast(error.message, true); return; }
-    if (!(await confirmAction("导入备份", "系统会先下载当前数据备份，再替换全部分类、卡片、隐藏收藏设置和备份内的公告和进入提示。保留当前密码，忽略旧备份中的密码。确定继续吗？"))) return;
+    if (!(await confirmAction("导入备份", "系统会先下载当前数据备份，再替换全部分类、卡片、隐藏板块设置以及备份中的临时公告和进入提示。保留当前密码，忽略旧备份中的密码。确定继续吗？"))) return;
     if (!(await exportBackup("导入前的当前数据已自动备份。"))) {
       showToast("当前数据未能备份，已取消导入。", true);
       return;

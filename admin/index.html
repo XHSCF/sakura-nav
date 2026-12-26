@@ -191,9 +191,9 @@
         <section class="admin-panel" data-panel="categories" hidden>
           <div class="panel-heading">
             <div class="category-scope" role="group" aria-label="分类范围" data-category-scope="public">
-              <button type="button" data-scope="public" aria-pressed="true">公开分类 <span></span></button>
-              <button type="button" data-scope="world" aria-pressed="false"><i class="fas fa-door-open" aria-hidden="true"></i>隐藏资源 <span></span></button>
-              <button type="button" data-scope="private" aria-pressed="false"><i class="fas fa-lock" aria-hidden="true"></i>私人收藏 <span></span></button>
+              <button type="button" data-scope="public" aria-pressed="true">公开分类 <span data-scope-count></span></button>
+              <button type="button" data-scope="world" aria-pressed="false"><i class="fas fa-door-open" aria-hidden="true"></i><span data-scope-name></span><span data-scope-count></span></button>
+              <button type="button" data-scope="private" aria-pressed="false"><i class="fas fa-lock" aria-hidden="true"></i><span data-scope-name></span><span data-scope-count></span></button>
             </div>
             <button class="primary-button" type="button" data-add-category><i class="fas fa-plus"></i><span>添加分类</span></button>
           </div>
@@ -203,12 +203,12 @@
 
         <section class="admin-panel settings-grid" data-panel="settings" hidden>
           <nav class="settings-jumps full-settings-card" aria-label="设置快捷定位">
-            <button type="button" data-jump="notice">公告</button>
+            <button type="button" data-jump="notice">临时公告</button>
             <button type="button" data-jump="entry-notice">进入提示</button>
-            <button type="button" data-jump="world">新世界</button>
-            <button type="button" data-jump="private">私人收藏</button>
-            <button type="button" data-jump="backup">备份</button>
-            <button type="button" data-jump="system">系统</button>
+            <button type="button" data-jump="world"></button>
+            <button type="button" data-jump="private"></button>
+            <button type="button" data-jump="backup">数据备份</button>
+            <button type="button" data-jump="system">系统状态</button>
           </nav>
           <form id="notice" class="settings-card notice-settings admin-form" data-announcement-form>
             <div class="panel-heading compact-heading"><div><h2>临时公告</h2><p>前台只显示当前有效的一条纯文本公告，到期后自动下线。</p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
@@ -241,49 +241,42 @@
             </div>
           </form>
 
-          <div class="settings-column">
-            <form class="settings-card collection-settings-card admin-form" id="world" data-hidden-settings-form data-collection-id="new-world">
-              <div class="panel-heading compact-heading"><div><h2>新世界设置</h2><p>更改入口信息和解锁密码。</p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
-              <div class="form-grid two-columns">
-                <label><span>板块名称</span><input name="name" maxlength="30" required></label>
-                <label><span>图标类名</span><input name="icon" maxlength="64" placeholder="fa-door-open" required></label>
-                <label class="wide-field"><span>英文标题</span><input name="eyebrow" maxlength="40" placeholder="SECRET COLLECTION" required></label>
-                <label class="wide-field"><span>新密码</span><input name="passphrase" type="password" maxlength="64" autocomplete="new-password" spellcheck="false"><small data-passphrase-status></small></label>
-                <label class="wide-field"><span>确认新密码</span><input name="passphraseConfirm" type="password" maxlength="64" autocomplete="new-password" spellcheck="false"></label>
-                <label class="wide-field"><span>欢迎词</span><input name="welcome" maxlength="80" required></label>
-              </div>
-              <div class="settings-save-row"><span class="unsaved-indicator" data-unsaved-indicator hidden>尚未保存</span><button class="primary-button" type="submit"><i class="fas fa-save"></i><span>保存新世界设置</span></button></div>
-            </form>
+          <form class="settings-card collection-settings-card admin-form" id="world" data-hidden-settings-form data-collection-id="new-world">
+            <div class="panel-heading compact-heading"><div><h2 data-collection-heading></h2></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
+            <div class="form-grid two-columns">
+              <label><span>板块名称</span><input name="name" maxlength="30" required></label>
+              <label><span>图标类名</span><input name="icon" maxlength="64" placeholder="fa-door-open" required></label>
+              <label class="wide-field"><span>英文标题</span><input name="eyebrow" maxlength="40" placeholder="SECRET COLLECTION" required></label>
+              <label class="wide-field"><span>新密码</span><input name="passphrase" type="password" maxlength="64" autocomplete="new-password" spellcheck="false"><small data-passphrase-status></small></label>
+              <label class="wide-field"><span>确认新密码</span><input name="passphraseConfirm" type="password" maxlength="64" autocomplete="new-password" spellcheck="false"></label>
+              <label class="wide-field"><span>欢迎词</span><input name="welcome" maxlength="80" required></label>
+            </div>
+            <div class="settings-save-row"><span class="unsaved-indicator" data-unsaved-indicator hidden>尚未保存</span><button class="primary-button" type="submit"><i class="fas fa-save"></i><span data-collection-save>保存设置</span></button></div>
+          </form>
 
-            <section id="backup" class="settings-card">
-              <div class="panel-heading compact-heading"><div><h2>数据备份</h2><p>导出全部分类、卡片、隐藏收藏设置和临时公告。备份含私人卡片，不含密码。</p></div></div>
-              <div class="backup-actions">
-                <button class="secondary-button" type="button" data-export><i class="fas fa-download"></i><span>导出 JSON 备份</span></button>
-                <label class="secondary-button file-button"><i class="fas fa-upload"></i><span>导入 JSON 备份</span><input type="file" accept="application/json,.json" data-import hidden></label>
-              </div>
-              <div class="danger-note"><i class="fas fa-exclamation-triangle"></i><p>导入会替换数据库中的全部分类和卡片。保留当前密码，未设置密码的收藏将停用。</p></div>
-            </section>
-          </div>
-
-          <div class="settings-column">
-            <form class="settings-card collection-settings-card admin-form" id="private" data-hidden-settings-form data-collection-id="private-collection">
-            <div class="panel-heading compact-heading"><div><h2>私人收藏设置</h2><p>更改入口信息和解锁密码。</p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
+          <form class="settings-card collection-settings-card admin-form" id="private" data-hidden-settings-form data-collection-id="private-collection">
+            <div class="panel-heading compact-heading"><div><h2 data-collection-heading></h2></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
             <div class="form-grid two-columns">
               <label><span>板块名称</span><input name="name" maxlength="30" required></label>
               <label><span>图标类名</span><input name="icon" maxlength="64" placeholder="fa-lock" required></label>
               <label class="wide-field"><span>英文标题</span><input name="eyebrow" maxlength="40" placeholder="PRIVATE COLLECTION" required></label>
               <label class="wide-field"><span>新密码</span><input name="passphrase" type="password" maxlength="64" autocomplete="new-password" spellcheck="false"><small data-passphrase-status></small></label>
-                <label class="wide-field"><span>确认新密码</span><input name="passphraseConfirm" type="password" maxlength="64" autocomplete="new-password" spellcheck="false"></label>
+              <label class="wide-field"><span>确认新密码</span><input name="passphraseConfirm" type="password" maxlength="64" autocomplete="new-password" spellcheck="false"></label>
               <label class="wide-field"><span>欢迎词</span><input name="welcome" maxlength="80" required></label>
             </div>
-            <div class="settings-save-row">
-              <span class="unsaved-indicator" data-unsaved-indicator hidden>尚未保存</span>
-              <button class="primary-button" type="submit"><i class="fas fa-save"></i><span>保存私人收藏设置</span></button>
-            </div>
-            </form>
-          </div>
+            <div class="settings-save-row"><span class="unsaved-indicator" data-unsaved-indicator hidden>尚未保存</span><button class="primary-button" type="submit"><i class="fas fa-save"></i><span data-collection-save>保存设置</span></button></div>
+          </form>
 
-          <section id="system" class="settings-card full-settings-card">
+          <section id="backup" class="settings-card">
+            <div class="panel-heading compact-heading"><div><h2>数据备份</h2><p>导出全部分类、卡片、隐藏板块设置、临时公告和进入提示。备份包含隐藏卡片，不含密码，请妥善保管。</p></div></div>
+            <div class="backup-actions">
+              <button class="secondary-button" type="button" data-export><i class="fas fa-download"></i><span>导出 JSON 备份</span></button>
+              <label class="secondary-button file-button"><i class="fas fa-upload"></i><span>导入 JSON 备份</span><input type="file" accept="application/json,.json" data-import hidden></label>
+            </div>
+            <div class="danger-note"><i class="fas fa-exclamation-triangle"></i><p>导入会替换数据库中的全部分类和卡片。保留当前密码，未设置密码的收藏将停用。</p></div>
+          </section>
+
+          <section id="system" class="settings-card">
             <div class="panel-heading compact-heading"><div><h2>系统状态</h2><p>查看数据库版本、容量、写入保护和自动维护状态。</p></div></div>
             <ul class="status-list">
               <li><i class="fas fa-database"></i><span data-system-database>D1 数据库：正在读取状态</span></li>

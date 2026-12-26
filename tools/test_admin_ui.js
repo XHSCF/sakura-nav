@@ -95,10 +95,16 @@ test("admin analytics UI exposes responsive privacy, location and history views"
 test("admin layout keeps Apple-style alignment across desktop, tablet and phone", () => {
   const html = fs.readFileSync(path.join(root, "admin", "index.html"), "utf8");
   const css = fs.readFileSync(path.join(root, "admin", "admin.css"), "utf8");
-  assert.match(html, /class="settings-column"[\s\S]*data-collection-id="new-world"[\s\S]*数据备份/);
-  assert.match(html, /class="settings-column"[\s\S]*data-collection-id="private-collection"/);
+  const settings = html.slice(html.indexOf('data-panel="settings"'), html.indexOf('data-panel="history"'));
+  const targets = Array.from(settings.matchAll(/data-jump="([^"]+)"/g), match => match[1]);
+  const cards = Array.from(settings.matchAll(/<(?:form|section)\b[^>]*\sid="([^"]+)"/g), match => match[1]);
+  assert.deepEqual(cards, targets);
+  assert.doesNotMatch(settings, /settings-column|更改入口信息和解锁密码|新世界设置|私人收藏设置/);
+  assert.equal(settings.match(/data-collection-heading/g).length, 2);
+  assert.equal(settings.match(/data-collection-save/g).length, 2);
+  assert.match(settings, /数据备份<\/h2>.*进入提示/);
   assert.match(css, /\.admin-layout\s*\{[^}]*align-content:\s*start;/s);
-  assert.match(css, /\.settings-column\s*\{[^}]*align-content:\s*start;/s);
+  assert.match(css, /\.settings-grid\s*\{[^}]*grid-template-columns: repeat\(2,/);
   assert.match(css, /\.result-count\s*\{[^}]*white-space:\s*nowrap;/s);
   assert.match(css, /\.switch-control:not\(\[hidden\]\)\s*\{[^}]*white-space:\s*nowrap;/s);
   assert.match(css, /\.switch-control input\s*\{[^}]*width:\s*42px !important;[^}]*appearance:\s*none;/s);
