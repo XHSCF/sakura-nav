@@ -1507,6 +1507,7 @@
   const mobile = window.matchMedia("(max-width: 980px)");
   const motion = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
   const jumps = document.querySelector(".settings-jumps");
+  const dock = jumps.closest(".settings-dock");
   const jumpButtons = Array.from(jumps.querySelectorAll("[data-jump]"));
   const sections = jumpButtons.map(button => document.getElementById(button.dataset.jump));
   const header = document.querySelector(".admin-header");
@@ -1576,6 +1577,12 @@
     backTop.hidden = !navigation.offsetHeight || scrollY < height || editing ||
       !selectionActions.hidden || Boolean(document.querySelector("dialog[open]"));
     if (jumps.offsetHeight) {
+      const pinned = dock.parentElement.getBoundingClientRect().top < top;
+      dock.classList.toggle("is-pinned", pinned);
+      if (pinned) {
+        const y = -Math.min(430, scrollY + top) + "px";
+        if (dock.style.getPropertyValue("--gradient-y") !== y) dock.style.setProperty("--gradient-y", y);
+      }
       const anchor = parseFloat(getComputedStyle(sections[0]).scrollMarginTop) + 2;
       const atEnd = scrollY + innerHeight >= root.scrollHeight - 2;
       const tops = sections.map(section => section.getBoundingClientRect().top);

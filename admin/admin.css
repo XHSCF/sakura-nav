@@ -925,8 +925,9 @@ button.category-count:hover { text-decoration: underline; }
   --panel-shadow: 0 6px 24px #05061122;
 }
 body {
-  background: radial-gradient(ellipse 55% 380px at 15% 0, var(--bloom), transparent),
+  --workspace-background: radial-gradient(ellipse 55% 380px at 15% 0, var(--bloom), transparent),
               radial-gradient(ellipse 65% 430px at 86% 0, var(--mist), transparent), var(--bg);
+  background: var(--workspace-background);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 .login-page { min-height: 100dvh; background: radial-gradient(ellipse at 85% 105%, var(--bloom), transparent 55%); }
@@ -1253,8 +1254,15 @@ dialog .toast { bottom: 88px; }
   .admin-main [data-panel] { scroll-margin-top: calc(var(--admin-nav) + 6px); }
   .settings-dock {
     min-width: 0; position: sticky; top: var(--admin-nav); z-index: 9;
-    padding: var(--toolbar-gap) 0 12px; background: var(--bg);
+    padding: var(--toolbar-gap) 0 12px;
     margin-bottom: -16px; /* Replace the settings grid gap with opaque padding. */
+  }
+  /* Match the page gradient only while cards slide behind the dock. */
+  .settings-dock.is-pinned {
+    background: var(--workspace-background);
+    background-size: 100vw 430px;
+    background-position: center var(--gradient-y);
+    background-repeat: no-repeat;
   }
   .filter-toolbar, [data-panel=categories] > .panel-heading, .analytics-controls {
     position: sticky; top: calc(var(--admin-nav) + var(--toolbar-gap)); z-index: 9;
