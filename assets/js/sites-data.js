@@ -26,7 +26,7 @@ window.SAKURA_DATA = Object.freeze({
     { id: "dmhy-mirror", name: "动漫花园镜像站", url: "https://dongmanhuayuan.myheartsite.com/", description: "动漫花园同步镜像站。", category: "downloads", keywords: ["动漫花园", "dmhy", "镜像", "番剧下载"] },
     { id: "acgnx", name: "末日动漫资源库", url: "https://share.acgnx.se/", description: "动漫 BT 资源发布与下载。", category: "downloads", keywords: ["末日动漫", "末日动漫资源库", "ACGNX", "acgnx", "动漫资源", "BT下载"], addedAt: "2026-08-11" },
     { id: "aq-pan", name: "AQ网盘资源", url: "https://wpzy.cc/", description: "网盘资源分享。", category: "downloads", keywords: ["aq", "网盘", "资源", "wpzy"] },
-    { id: "trex", name: "团长资源", url: "http://t-rex.tzfile.com/", description: "网盘资源分享。", category: "downloads", keywords: ["团长", "trex", "网盘", "资源"] },
+    { id: "trex", name: "团长资源", url: "https://t-rex.tzfile.com/", description: "网盘资源分享。", category: "downloads", keywords: ["团长", "trex", "网盘", "资源"], addedAt: "2026-12-26" },
     { id: "kkdm", name: "快快动漫", url: "https://kkdm.xyz/", description: "日韩动漫资源分享。", category: "downloads", keywords: ["快快动漫", "kkdm", "日韩动漫", "下载"] },
     { id: "vcb-studio", name: "VCB-Studio", url: "https://vcb-s.com/", description: "动漫 BDRip 压制作品发布。", category: "downloads", keywords: ["VCB-Studio", "VCB-S", "vcb-s", "VCB压制组", "动漫压制", "BDRip", "动漫资源"], addedAt: "2026-07-13" },
     { id: "yiove-resources", name: "综合资源区", url: "https://bbs.yiove.com/forum-4.htm", description: "影视网盘资源分享。", category: "downloads", keywords: ["yiove", "综合资源", "网盘", "影视"] },
@@ -78,7 +78,7 @@ window.SAKURA_DATA = Object.freeze({
     { id: "remove-bg", name: "remove.bg", url: "https://www.remove.bg/", description: "自动移除图片背景并生成透明背景。", category: "tools", keywords: ["remove.bg", "removebg", "抠图", "移除背景", "透明背景", "图片工具"], addedAt: "2026-07-17" },
     { id: "ustc-speedtest", name: "测网速", url: "https://test.ustc.edu.cn/", description: "测试网络延迟、抖动及上传下载速度。", category: "tools", keywords: ["测网速", "测速", "USTC", "test.ustc.edu.cn", "网络测速", "网络延迟", "下载速度", "上传速度"], addedAt: "2026-07-19" },
     { id: "telegramqun", name: "电报群导航", url: "https://telegramqun.com/", description: "查找 Telegram 频道、群组和机器人。", category: "tools", keywords: ["电报群导航"], addedAt: "2026-12-20" },
-    { id: "kaboom-trainer", name: "瞬爆修改器", url: "http://kaboomtrainer.com/", description: "GTA V 单机模式修改工具。", category: "games", keywords: ["瞬爆", "kaboom", "gta5", "修改器"], addedAt: "2026-07-12" },
+    { id: "kaboom-trainer", name: "瞬爆修改器", url: "https://kaboomtrainer.com/", description: "GTA V 单机模式修改工具。", category: "games", keywords: ["瞬爆", "kaboom", "gta5", "修改器"], addedAt: "2026-07-12" },
     { id: "nexus-mods", name: "Nexus Mods", url: "https://www.nexusmods.com/", description: "全球知名的游戏模组社区，提供各类游戏的 Mod 下载、分享、管理及玩家交流。", category: "games", keywords: ["Nexus Mods"], addedAt: "2026-12-24" }
   ]
 });
