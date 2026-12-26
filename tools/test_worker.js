@@ -247,13 +247,24 @@ test("loopback demo serves only exact fixture matches and public files", async (
   assert.doesNotMatch(await snapshot.text(), /demo-world|demo-private|passphrase/);
 });
 
+async function confirmedUnlock(worker, env, response) {
+  const payload = await response.json();
+  if (!payload.notice) return payload;
+  assert.equal(payload.data, undefined);
+  const result = await worker.fetch(request("/api/public/hidden/confirm", {
+    method: "POST", body: { token: payload.token, accept: true }
+  }), env);
+  assert.equal(result.status, 200);
+  return result.json();
+}
+
 test("fresh database enables both initial passphrases and rejects the obsolete seed", async () => {
   const { default: worker } = await workerPromise;
   const DB = new TestD1Database();
   for (const [passphrase, id] of [["123", "new-world"], ["321", "private-collection"], ["开门", null]]) {
     const response = await worker.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase } }), { DB });
     assert.equal(response.status, id ? 200 : 403);
-    const { data } = await response.json();
+    const { data } = await confirmedUnlock(worker, { DB }, response);
     assert.equal(data?.id, id ?? undefined);
     assert.doesNotMatch(JSON.stringify(data || {}), /passphrase/i);
   }
@@ -485,7 +496,7 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   assert.equal(invalidUnlock.status, 403);
   const validUnlock = await module.default.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: " World-Test-Only " } }), env);
   assert.equal(validUnlock.status, 200);
-  assert.ok((await validUnlock.json()).data.sites.length > 0);
+  assert.ok((await confirmedUnlock(module.default, env, validUnlock)).data.sites.length > 0);
 
   const firstVisit = {
     method: "POST",
@@ -642,7 +653,7 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
   const privateBackup = await module.default.fetch(request("/api/admin/export", { cookie }), env);
   assert.equal(privateBackup.status, 200);
   const privateBackupPayload = await privateBackup.json();
-  assert.equal(privateBackupPayload.version, 7);
+  assert.equal(privateBackupPayload.version, 8);
   assert.doesNotMatch(JSON.stringify(privateBackupPayload), /passphrase|pbkdf2-sha256|MyPrivate收藏/i);
   assert.equal(privateBackupPayload.hiddenCollections.find((collection) => collection.id === "private-collection").privateTypes.find((item) => item.id === "app").name, "我的应用");
   assert.deepEqual(
@@ -650,7 +661,7 @@ test("worker login, CRUD, public data and hidden unlock work against migrated D1
     { privateType: "app", appStoreRegion: "us", privateStatus: undefined, lastVerifiedAt: undefined }
   );
   const newWorldUnlock = await module.default.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: "World-Test-Only" } }), env);
-  assert.equal((await newWorldUnlock.json()).data.sites.some((site) => site.id === privateSite.id), false);
+  assert.equal((await confirmedUnlock(module.default, env, newWorldUnlock)).data.sites.some((site) => site.id === privateSite.id), false);
 
   const latest = (await (await module.default.fetch(request("/api/admin/data", { cookie }), env)).json()).data;
   const duplicatePassphrase = await module.default.fetch(request("/api/admin/hidden-collections/private-collection", {
@@ -832,7 +843,7 @@ test("two legacy credentials migrate independently without changing cards or rev
   assert.equal(new Set(hashes.map(row => row.passphrase.split("$")[2])).size, 2);
   for (const row of hashes) {
     const response = await worker.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: row.id + "-sample" } }), { DB });
-    assert.equal((await response.json()).data.id, row.id);
+    assert.equal((await confirmedUnlock(worker, { DB }, response)).data.id, row.id);
   }
   assert.deepEqual(await read("SELECT * FROM sites ORDER BY id"), cards);
   assert.deepEqual(await read("SELECT value FROM settings WHERE key='content_revision'"), revision);
@@ -944,9 +955,9 @@ test("scoped categories preserve membership, isolate unlocks and reject nonempty
     assert.equal(res.status, expected, path + " " + (result.error || ""));
     if (res.ok && path !== "import/validate") assert.equal(result.revision, ++revision);
   };
-  const unlock = async passphrase => (await (await worker.fetch(request("/api/public/hidden", {
+  const unlock = async passphrase => (await confirmedUnlock(worker, env, await worker.fetch(request("/api/public/hidden", {
     method: "POST", body: { passphrase }
-  }), env)).json()).data;
+  }), env))).data;
   for (const item of initial.hiddenCollections) {
     await write("hidden-collections/" + item.id, "PUT", { ...item, passphrase: "fixture-" + item.id });
   }
@@ -1078,7 +1089,7 @@ async function replacementFixture() {
     assert.equal(res.status, expected, path + " " + (result.error || ""));
     if (res.ok && path !== "import/validate") assert.equal(result.revision, ++revision);
   };
-  return { DB, read, write, data, currentRevision: () => revision };
+  return { DB, env, read, write, data, currentRevision: () => revision };
 }
 
 test("legacy import preserves announcements and invalid replacements leave data untouched", async () => {
@@ -1146,4 +1157,60 @@ test("large backups, bounded version chunks, legacy names and 500-card reorder",
   assert.equal((await data()).revision, currentRevision());
   DB.database.prepare("DELETE FROM content_versions WHERE revision=?").run(version.revision);
   assert.equal(DB.database.prepare("SELECT count(*) AS n FROM content_version_chunks WHERE revision=?").get(version.revision).n, 0);
+});
+
+test("entry notice withholds world data until one valid decision and never gates private cards", async () => {
+  const { default: worker } = await workerPromise;
+  const { env, DB, data, write } = await replacementFixture();
+  const unlock = async (passphrase = "123") => (await worker.fetch(request("/api/public/hidden", {
+    method: "POST", body: { passphrase }
+  }), env)).json();
+  const decide = (token, accept = true, ip) => worker.fetch(request("/api/public/hidden/confirm", {
+    method: "POST", body: { token, accept }, ip
+  }), env);
+  const initial = await unlock();
+  assert.deepEqual(Object.keys(initial).sort(), ["notice", "ok", "token"]);
+  assert.equal(initial.notice.enabled, true);
+  assert.equal(initial.notice.title, "访问提示");
+  assert.equal((await unlock("321")).data.id, "private-collection");
+  assert.equal((await unlock("wrong")).notice, undefined);
+  assert.equal((await decide(initial.token, true, "192.0.2.8")).status, 403);
+  const results = await Promise.all([decide(initial.token), decide(initial.token)]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 403]);
+  const cancelled = await unlock();
+  assert.deepEqual(await (await decide(cancelled.token, false)).json(), { ok: true });
+  assert.equal((await decide(cancelled.token)).status, 403);
+  const expired = await unlock();
+  await DB.prepare("UPDATE login_attempts SET window_started=window_started-300 WHERE key LIKE 'entry:%'").run();
+  assert.equal((await decide(expired.token)).status, 403);
+  const stale = await unlock();
+  await write("entry-notice", "PUT", { ...initial.notice, enabled: false });
+  assert.equal((await decide(stale.token)).status, 403);
+  assert.equal((await unlock()).data.id, "new-world");
+  assert.equal((await data()).entryNotice.enabled, false);
+});
+
+test("notice settings are validated, private, versioned and preserved on legacy imports", async () => {
+  const { default: worker } = await workerPromise;
+  const { env, read, data, write } = await replacementFixture();
+  const defaults = (await data()).entryNoticeDefaults;
+  const custom = { ...defaults, icon: "18+", title: "自訂確認", text: "第一行\n第二行", enter: "", exit: "" };
+  for (const invalid of [{ text: " " }, { text: "x".repeat(1001) }, { title: "" }, { enter: "退出" }, { exit: "x".repeat(25) }, { icon: "foo bar" }]) {
+    await write("entry-notice", "PUT", { ...custom, ...invalid }, 400);
+  }
+  await write("entry-notice", "PUT", custom);
+  assert.deepEqual((await read("export")).entryNotice, custom);
+  assert.doesNotMatch(await (await worker.fetch(request("/api/public/data"), env)).text(), /自訂確認|entryNotice/);
+  const challenge = await worker.fetch(request("/api/public/hidden", { method: "POST", body: { passphrase: "123" } }), env);
+  assert.deepEqual((await challenge.json()).notice, custom);
+  const backup = { ...await read("export"), sites: [] };
+  await write("import", "POST", { ...backup, version: 7, entryNotice: undefined });
+  assert.deepEqual((await data()).entryNotice, custom);
+  await write("entry-notice", "PUT", defaults);
+  const version = (await read("versions")).data.versions[0];
+  await write("versions/" + version.id + "/restore", "POST", {});
+  assert.deepEqual((await data()).entryNotice, custom);
+  await write("entry-notice", "PUT", defaults);
+  await write("import", "POST", backup);
+  assert.deepEqual((await data()).entryNotice, custom);
 });

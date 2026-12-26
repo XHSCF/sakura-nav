@@ -9,6 +9,7 @@
   <link rel="icon" href="../assets/images/icons/favicon-32.png" type="image/png">
   <link rel="stylesheet" href="../assets/fontawesome-5.15.4/css/all.min.css">
   <link rel="stylesheet" href="./admin.css">
+  <link rel="stylesheet" href="../assets/css/entry-notice.css">
   <script src="../assets/js/theme-init.js"></script>
 </head>
 <body>
@@ -203,12 +204,13 @@
         <section class="admin-panel settings-grid" data-panel="settings" hidden>
           <nav class="settings-jumps full-settings-card" aria-label="设置快捷定位">
             <button type="button" data-jump="notice">公告</button>
+            <button type="button" data-jump="entry-notice">进入提示</button>
             <button type="button" data-jump="world">新世界</button>
             <button type="button" data-jump="private">私人收藏</button>
             <button type="button" data-jump="backup">备份</button>
             <button type="button" data-jump="system">系统</button>
           </nav>
-          <form id="notice" class="settings-card full-settings-card admin-form" data-announcement-form>
+          <form id="notice" class="settings-card notice-settings admin-form" data-announcement-form>
             <div class="panel-heading compact-heading"><div><h2>临时公告</h2><p>前台只显示当前有效的一条纯文本公告，到期后自动下线。</p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
             <div class="form-grid two-columns">
               <label class="wide-field"><span>公告内容</span><textarea name="text" maxlength="240" rows="3" placeholder="例如：部分资源正在维护，预计今晚恢复。"></textarea><small><span data-announcement-count>0</span>/240，不支持 HTML。</small></label>
@@ -217,6 +219,26 @@
             </div>
             <div class="announcement-preview" data-announcement-preview><i class="fas fa-bullhorn" aria-hidden="true"></i><span>公告预览会显示在这里。</span></div>
             <div class="settings-save-row"><span class="unsaved-indicator" data-unsaved-indicator hidden>尚未保存</span><button class="primary-button" type="submit"><i class="fas fa-save"></i><span>保存临时公告</span></button></div>
+          </form>
+
+          <form id="entry-notice" class="settings-card notice-settings admin-form" data-entry-notice-form>
+            <div class="panel-heading compact-heading"><div><h2>进入提示</h2><p data-entry-help></p></div><label class="switch-control"><input type="checkbox" name="enabled"><span>启用</span></label></div>
+            <div class="form-grid two-columns">
+              <div class="wide-field notice-title-row">
+                <label><span>弹窗标题</span><input name="title" maxlength="30" placeholder="访问提示"></label>
+                <input type="hidden" name="icon">
+                <button type="button" class="secondary-button" data-notice-icon aria-label="选择提示图标" title="选择提示图标"></button>
+              </div>
+              <label class="wide-field"><span>提示内容</span><textarea name="text" maxlength="1000" rows="3" placeholder="请确认是否继续访问此区域。"></textarea><small><span data-notice-count>0</span>/1000，支持换行，不支持 HTML。</small></label>
+              <label><span>进入按钮文字</span><input name="enter" maxlength="24" placeholder="进入"></label>
+              <label><span>退出按钮文字</span><input name="exit" maxlength="24" placeholder="退出"></label>
+            </div>
+            <div class="settings-save-row">
+              <span class="unsaved-indicator" data-unsaved-indicator hidden>尚未保存</span>
+              <button class="secondary-button" type="button" data-notice-reset>恢复默认</button>
+              <button class="secondary-button" type="button" data-notice-preview>预览</button>
+              <button class="primary-button" type="submit"><i class="fas fa-save"></i><span>保存进入提示</span></button>
+            </div>
           </form>
 
           <div class="settings-column">
@@ -423,6 +445,7 @@
   <div class="toast" data-toast role="status" aria-live="polite" hidden></div>
   <script src="../assets/js/sakura-core.js" defer></script>
   <script src="./admin-core.js" defer></script>
+  <script src="../assets/js/entry-notice.js" defer></script>
   <script src="./admin.js" defer></script>
 </body>
 </html>

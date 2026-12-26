@@ -1069,7 +1069,7 @@ dialog .toast { bottom: 88px; }
 .audit-item[data-action=delete] .audit-icon { color: var(--danger); background: #ea566512; }
 .audit-item[data-action=create] .audit-icon { color: #139d8f; background: #139d8f18; }
 .audit-item[data-action=restore] .audit-icon { color: #a07be1; background: #a07be118; }
-.settings-jumps { display: flex; flex-wrap: wrap; gap: 5px; padding: 5px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.settings-jumps { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 5px; padding: 5px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 .settings-jumps button { flex: 1 0 auto; padding: 10px; font-size: 13px; font-weight: 650; border: 0; border-radius: 24px; background: transparent; transition: background .18s; }
 .settings-jumps button:hover, .settings-jumps button:focus-visible { background: var(--primary-soft); color: var(--primary-strong); }
 .settings-card { scroll-margin-top: 90px; }
@@ -1148,7 +1148,7 @@ dialog .toast { bottom: 88px; }
   .category-admin-item .row-actions { justify-content: flex-end; }
   .row-actions .table-action { width: 40px; min-height: 40px; }
   .category-admin-copy span { overflow-wrap: anywhere; }
-  .settings-jumps { gap: 2px; }
+  .settings-jumps { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 2px; }
   .settings-jumps button { padding: 10px 4px; font-size: 12px; }
   .radio-options label > span:not(.date-control) { font-size: 12px; }
   .analytics-privacy-actions .analytics-clear-button { margin-left: 0; }
@@ -1221,4 +1221,15 @@ dialog .toast { bottom: 88px; }
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+.notice-settings { display: flex; flex-direction: column; align-self: stretch; min-width: 0; gap: 16px; }
+.notice-settings .compact-heading { margin: 0; }
+.notice-settings .form-grid { gap: 16px; }
+.notice-settings .settings-save-row { flex-wrap: wrap; margin-top: auto; gap: 8px; }
+.notice-title-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; }
+.notice-title-row [data-notice-icon] { min-width: 46px; height: 46px; padding: 0 12px; font-size: 16px; color: var(--primary-strong); }
+.notice-settings .announcement-preview { overflow-wrap: anywhere; }
+@media (min-width: 981px) and (max-width: 1150px) {
+  .notice-settings .two-columns { grid-template-columns: minmax(0,1fr); }
 }

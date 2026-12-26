@@ -738,6 +738,49 @@ function contentConflict() {
   return new ApiError("内容已在另一个标签页或设备中更新。当前修改仍保留，请重新打开后台数据后再保存。", 409, "CONTENT_CONFLICT");
 }
 
+const defaultEntryNotice = Object.freeze({
+  enabled: true, title: "访问提示", text: "请确认是否继续访问此区域。",
+  icon: "fa-info-circle", enter: "进入", exit: "退出"
+});
+
+function validateEntryNotice(input) {
+  if (typeof input?.enabled !== "boolean") throw new ApiError("请指定进入提示开关。");
+  const field = (key, limit, multiline = false) => {
+    const value = input[key];
+    if (typeof value !== "string" || value.length > limit || (!multiline && /[\r\n]/.test(value))) {
+      throw new ApiError("进入提示格式不正确或超出字数限制。");
+    }
+    return value.trim();
+  };
+  const title = field("title", 30);
+  const text = field("text", 1000, true);
+  const icon = field("icon", 64);
+  const enter = field("enter", 24);
+  const exit = field("exit", 24);
+  if (input.enabled && (!text || !title)) throw new ApiError("启用时请填写弹窗标题和提示内容。");
+  if (!["none", "18+"].includes(icon) && !ICON_PATTERN.test(icon)) throw new ApiError("请选择有效的提示图标。");
+  if ((enter || "进入") === (exit || "退出")) throw new ApiError("进入和退出按钮的文字不能相同。");
+  return { enabled: input.enabled, title, text, icon, enter, exit };
+}
+
+function entryNotice(settings) {
+  return settings.entry_notice === undefined ? defaultEntryNotice : validateEntryNotice(JSON.parse(settings.entry_notice));
+}
+
+function noticeStatement(env, notice) {
+  return env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES ('entry_notice',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(notice));
+}
+
+async function saveNotice(request, env) {
+  await requireAdmin(env, request, true);
+  const notice = validateEntryNotice(await readJson(request, 16 * 1024));
+  const revision = await runContentMutation(request, env, [
+    noticeStatement(env, notice),
+    auditStatement(env, "update", "entry-notice", "new-world", { enabled: notice.enabled })
+  ], "更新进入提示");
+  return json({ ok: true, revision });
+}
+
 function announcementForAdmin(settings) {
   return {
     text: settings.announcement_text || "",
@@ -787,7 +830,8 @@ async function contentSnapshot(env) {
   return {
     revision,
     data: {
-      version: 5,
+      version: 6,
+      entryNotice: entryNotice(settings),
       allCategory: publicAll(JSON.parse(settings.public_all)),
       categories,
       sites: sites.map(({ createdAt, updatedAt, ...site }) => site),
@@ -1111,6 +1155,8 @@ async function adminData(env) {
       hasPassphrase: Boolean(passphrase),
       usesDefaultPassphrase: await usesInitialPassphrase({ id: item.id, passphrase })
     }))),
+    entryNotice: entryNotice(settings),
+    entryNoticeDefaults: defaultEntryNotice,
     announcement: announcementForAdmin(settings),
     revision,
     systemStatus: {
@@ -1459,7 +1505,8 @@ async function handleReorder(request, env) {
 
 function backupFromAdminData(data) {
   return {
-    version: 7,
+    version: 8,
+    entryNotice: data.entryNotice,
     allCategory: data.allCategory,
     exportedAt: new Date().toISOString(),
     categories: data.categories,
@@ -1509,14 +1556,14 @@ function validateReplacement(payload, snapshot) {
   const label = snapshot ? "历史版本" : "备份";
   const invalid = message => new ApiError(label + message, 400, "INVALID_BACKUP");
   const version = payload?.version;
-  if (!Number.isInteger(version) || version < 1 || version > (snapshot ? 5 : 7)
+  if (!Number.isInteger(version) || version < 1 || version > (snapshot ? 6 : 8)
       || !Array.isArray(payload.categories) || !Array.isArray(payload.sites)) {
     throw invalid("格式不正确。");
   }
   if (payload.categories.length > MAX_CATEGORY_COUNT || payload.sites.length > MAX_SITE_COUNT) {
     throw invalid(`最多支持 ${MAX_SITE_COUNT} 张卡片，每个板块最多 ${MAX_CATEGORY_COUNT} 个普通分类。`);
   }
-  if (version === (snapshot ? 5 : 7) && (!payload.allCategory || !Array.isArray(payload.hiddenCollections)
+  if (version >= (snapshot ? 5 : 7) && (!payload.allCategory || !Array.isArray(payload.hiddenCollections)
       || payload.hiddenCollections.some(c => !c || !Array.isArray(collectionTypes(c)))
       || payload.sites.some(site => site?.isHidden && !siteCategory(site)))) {
     throw invalid("缺少分类配置或卡片归属。");
@@ -1540,7 +1587,8 @@ function validateReplacement(payload, snapshot) {
   unique(sites.map(byName), "卡片名称");
   unique(sites.flatMap(site => [site.url, site.secondaryUrl].filter(Boolean)), "卡片链接");
   const announcement = snapshot || version >= 2 ? validateAnnouncementPayload(payload.announcement || {}) : null;
-  return { categories, sites, hiddenCollections, announcement, allCategory };
+  const notice = version >= (snapshot ? 6 : 8) ? validateEntryNotice(payload.entryNotice) : null;
+  return { categories, sites, hiddenCollections, announcement, allCategory, notice };
 }
 
 async function prepareReplacement(env, payload, { snapshot = false } = {}) {
@@ -1556,7 +1604,7 @@ async function prepareReplacement(env, payload, { snapshot = false } = {}) {
   return data;
 }
 
-function replacementStatements(env, { categories, sites, hiddenCollections, announcement, allCategory }) {
+function replacementStatements(env, { categories, sites, hiddenCollections, announcement, allCategory, notice }) {
   return [
     env.DB.prepare("DELETE FROM sites"),
     env.DB.prepare("DELETE FROM categories"),
@@ -1565,6 +1613,7 @@ function replacementStatements(env, { categories, sites, hiddenCollections, anno
     ...categories.map(category => env.DB.prepare("INSERT INTO categories(id, name, icon, sort_order, is_visible) VALUES (?, ?, ?, ?, ?)")
       .bind(category.id, category.name, category.icon, category.sortOrder, category.isVisible ? 1 : 0)),
     ...sites.map(site => siteStatement(env, site)),
+    ...(notice ? [noticeStatement(env, notice)] : []),
     ...announcementStatements(env, announcement)
   ];
 }
@@ -1608,6 +1657,41 @@ async function handleContentVersions(request, env, pathname) {
   return errorResponse("不支持的历史版本操作。", 405, "METHOD_NOT_ALLOWED");
 }
 
+async function hiddenResponse(env, collection, revision) {
+  const sites = await listSites(env, { hidden: true, hiddenCollectionId: collection.id });
+  const current = await env.DB.prepare("SELECT value FROM settings WHERE key='content_revision'").first("value");
+  if (String(revision) !== current) return errorResponse("内容已更新，请重新输入密码。", 403, "ENTRY_EXPIRED");
+  const data = publicHiddenCollection(collection);
+  const types = collectionTypes(data);
+  const visible = new Set(types.slice(1).map(item => item.id));
+  const cards = sites.filter(site => visible.has(siteCategory(site)));
+  const used = new Set(cards.map(siteCategory));
+  data[collection.id === "private-collection" ? "privateTypes" : "resourceTypes"] = types.filter(item => item.id === "all" || used.has(item.id));
+  return json({ ok: true, data: { ...data, sites: cards.map(publicSite) } });
+}
+
+async function noticeKey(request, token) {
+  const address = request.headers.get("CF-Connecting-IP") || "local";
+  return "entry:" + await sha256Hex(address + "|" + token);
+}
+
+async function finishEntry(request, env) {
+  requireSameOrigin(request, true);
+  const body = await readJson(request, 1024);
+  if (typeof body?.token !== "string" || !/^[\w-]{43}$/.test(body.token) || typeof body.accept !== "boolean") {
+    throw new ApiError("进入请求无效。");
+  }
+  const key = await noticeKey(request, body.token);
+  const expired = () => errorResponse("提示已过期，请重新输入密码。", 403, "ENTRY_EXPIRED");
+  // Atomic consumption also invalidates concurrent requests and explicit cancellation.
+  const grant = await env.DB.prepare("DELETE FROM login_attempts WHERE key=? RETURNING attempts AS revision, window_started").bind(key).first();
+  if (!body.accept) return json({ ok: true });
+  if (!grant || Math.floor(Date.now() / 1000) - grant.window_started >= 300) return expired();
+  const collection = (await listHiddenCollections(env)).find(item => item.id === "new-world" && item.enabled);
+  if (!collection) return expired();
+  return hiddenResponse(env, collection, grant.revision);
+}
+
 async function handlePublic(request, env, pathname, ctx) {
   if (request.method === "GET" && pathname === "/api/public/data") return json({ ok: true, data: await publicData(env) });
   if (request.method === "POST" && pathname === "/api/public/click") {
@@ -1634,6 +1718,7 @@ async function handlePublic(request, env, pathname, ctx) {
     await task;
     return noContent();
   }
+  if (request.method === "POST" && pathname === "/api/public/hidden/confirm") return finishEntry(request, env);
   if (request.method === "POST" && pathname === "/api/public/hidden") {
     requireSameOrigin(request, true);
     const address = request.headers.get("CF-Connecting-IP") || "local";
@@ -1644,6 +1729,8 @@ async function handlePublic(request, env, pathname, ctx) {
     if (!passphrase || passphrase.length > 64) {
       return errorResponse("入口密码不正确。", 403, "INVALID_PASSPHRASE");
     }
+    // Bind the result to the configuration in effect before password verification.
+    const settings = await readSettings(env);
     const collections = (await credentialCollections(env)).filter((collection) => collection.enabled && collection.passphrase);
     const comparisons = await Promise.all(collections.map((collection) => matchesEntry(passphrase, collection.passphrase)));
     const collection = collections[comparisons.findIndex(Boolean)];
@@ -1651,14 +1738,18 @@ async function handlePublic(request, env, pathname, ctx) {
       return errorResponse("入口密码不正确。", 403, "INVALID_PASSPHRASE");
     }
     await env.DB.prepare("DELETE FROM login_attempts WHERE key=?").bind(unlockKey).run();
-    const sites = await listSites(env, { hidden: true, hiddenCollectionId: collection.id });
-    const data = publicHiddenCollection(collection);
-    const types = collectionTypes(data);
-    const visible = new Set(types.slice(1).map(item => item.id));
-    const cards = sites.filter(site => visible.has(siteCategory(site)));
-    const used = new Set(cards.map(siteCategory));
-    data[collection.id === "private-collection" ? "privateTypes" : "resourceTypes"] = types.filter(item => item.id === "all" || used.has(item.id));
-    return json({ ok: true, data: { ...data, sites: cards.map(publicSite) } });
+    if (collection.id === "new-world") {
+      const notice = entryNotice(settings);
+      if (notice.enabled) {
+        const token = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+        const key = await noticeKey(request, token);
+        // Reuse expiring login state. No bearer token, decision or card data is persisted.
+        await env.DB.prepare("INSERT INTO login_attempts(key, attempts, window_started) VALUES (?, ?, ?)")
+          .bind(key, Number(settings.content_revision), Math.floor(Date.now() / 1000)).run();
+        return json({ ok: true, notice, token });
+      }
+    }
+    return hiddenResponse(env, collection, Number(settings.content_revision));
   }
   return errorResponse("接口不存在。", 404, "NOT_FOUND");
 }
@@ -1736,6 +1827,7 @@ async function handleAdmin(request, env, pathname) {
   if (pathname === "/api/admin/sites/move" && request.method === "POST") return handleMoveSites(request, env);
   const hiddenCollectionMatch = pathname.match(/^\/api\/admin\/hidden-collections\/([a-z0-9-]+)$/);
   if (request.method === "PUT" && hiddenCollectionMatch) return handleHiddenCollectionSettings(request, env, hiddenCollectionMatch[1]);
+  if (request.method === "PUT" && pathname === "/api/admin/entry-notice") return saveNotice(request, env);
   if (request.method === "PUT" && pathname === "/api/admin/announcement") return handleAnnouncementSettings(request, env);
   if (pathname === "/api/admin/sites/batch") return handleBatchSiteCreate(request, env);
   if (pathname === "/api/admin/versions" || /^\/api\/admin\/versions\/\d+\/restore$/.test(pathname)) return handleContentVersions(request, env, pathname);

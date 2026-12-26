@@ -1113,6 +1113,42 @@
       return candidate.length <= 64 ? candidate : "";
     }
 
+    let dismissEntryNotice = null;
+    function showEntryNotice({ notice, token }) {
+      const controller = new AbortController();
+      const decide = accept => fetch("./api/public/hidden/confirm", {
+        method: "POST", credentials: "same-origin",
+        signal: accept ? controller.signal : undefined, keepalive: !accept,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, accept })
+      });
+      const dismiss = window.SakuraEntryNotice.show(notice, async accept => {
+        if (!accept) {
+          controller.abort();
+          window.clearTimeout(timer);
+          dismissEntryNotice = null;
+          decide(false).catch(() => {});
+          return;
+        }
+        const response = await decide(true);
+        const result = await response.json();
+        if (controller.signal.aborted || !response.ok || result.data?.id !== "new-world" || !Array.isArray(result.data.sites)) {
+          throw new Error("无法进入");
+        }
+        return () => {
+          window.clearTimeout(timer);
+          dismissEntryNotice = null;
+          hiddenConfig = result.data;
+          enterHiddenSection();
+        };
+      });
+      dismissEntryNotice = dismiss;
+      const timer = window.setTimeout(() => {
+        dismiss();
+        announceUtility("提示已过期，请重新输入密码");
+      }, 300000);
+    }
+
     async function unlockHiddenSection(value) {
       const candidate = unlockCandidate(value);
       if (!entryDialog.open || state.hidden || pendingUnlock || rejectedInput) return;
@@ -1142,6 +1178,11 @@
           entryStatus.textContent = "尝试次数过多，请稍后再试";
           return;
         }
+        if (response.ok && payload?.notice && payload.token) {
+          closeEntryDialog();
+          showEntryNotice(payload);
+          return;
+        }
         if (!response.ok || !Array.isArray(payload?.data?.sites)) {
           entryStatus.textContent = "暂时无法验证，请稍后重试";
           return;
@@ -1163,6 +1204,7 @@
     }
 
     function closeEntryDialog() {
+      dismissEntryNotice?.();
       cancelPendingHiddenUnlock();
       entryInput.value = "";
       entryStatus.textContent = "";
@@ -1170,7 +1212,7 @@
     }
 
     function openEntryDialog() {
-      if (entryDialog.open) return;
+      if (entryDialog.open || dismissEntryNotice) return;
       document.querySelector("[data-menu-toggle]")?.focus({ preventScroll: true });
       if (data.source === "snapshot") {
         announceUtility("当前使用备用列表，隐藏空间暂不可用，请刷新后重试");
@@ -1635,7 +1677,7 @@
       });
 
       document.addEventListener("keydown", (event) => {
-        if (event.isComposing || entryDialog.open || document.querySelector(".manual-copy[open]")) return;
+        if (event.isComposing || entryDialog.open || dismissEntryNotice || document.querySelector(".manual-copy[open]")) return;
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
           event.preventDefault();
           const target = state.hidden ? resourceSearch : search;

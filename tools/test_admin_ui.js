@@ -27,7 +27,7 @@ test("admin navigation and compact controls have unique targets", () => {
   assert.deepEqual(values("data-panel").sort(), tabs.slice().sort());
   const ids = values("id");
   const jumps = values("data-jump");
-  assert.equal(new Set(jumps).size, 5);
+  assert.deepEqual(jumps, ["notice", "entry-notice", "world", "private", "backup", "system"]);
   for (const target of [...jumps, ...values("aria-controls")]) {
     assert.equal(ids.filter(id => id === target).length, 1, target);
   }

@@ -37,9 +37,10 @@
   const batchForm = document.querySelector("[data-batch-form]");
   const confirmDialog = document.querySelector("[data-confirm-dialog]");
   const hiddenSettingsForms = Array.from(document.querySelectorAll("[data-hidden-settings-form]"));
+  const noticeForm = document.querySelector("[data-entry-notice-form]");
   const announcementForm = document.querySelector("[data-announcement-form]");
   const toast = document.querySelector("[data-toast]");
-  const trackedForms = [siteForm, categoryForm, batchForm, ...hiddenSettingsForms, announcementForm].filter(Boolean);
+  const trackedForms = [siteForm, categoryForm, batchForm, ...hiddenSettingsForms, announcementForm, noticeForm].filter(Boolean);
   const formBaselines = new WeakMap();
   const dialogClosePending = new WeakSet();
   let previewMeasureFrame = 0;
@@ -422,7 +423,7 @@
       /^\/api\/admin\/(?:sites|categories|private-types|scoped-categories)(?:\/|$)/.test(path)
       || /^\/api\/admin\/hidden-collections\/[a-z0-9-]+$/.test(path)
       || /^\/api\/admin\/versions\/\d+\/restore$/.test(path)
-      || new Set(["/api/admin/reorder", "/api/admin/hidden-settings", "/api/admin/announcement", "/api/admin/import"]).has(path)
+      || new Set(["/api/admin/reorder", "/api/admin/hidden-settings", "/api/admin/announcement", "/api/admin/entry-notice", "/api/admin/import"]).has(path)
     );
     if (contentMutation && Number.isSafeInteger(state.data.revision)) {
       headers["X-Sakura-Revision"] = String(state.data.revision);
@@ -475,6 +476,7 @@
       const form = hiddenSettingsForms.find((candidate) => candidate.dataset.collectionId === collectionId);
       return form ? { type: "settings", collectionId, values: formDraftValues(form, true) } : null;
     }
+    if (type === "notice") return { type, values: formDraftValues(noticeForm) };
     if (type === "announcement") return { type, values: formDraftValues(announcementForm, true) };
     if (type === "batch") return { type, values: formDraftValues(batchForm, true) };
     return null;
@@ -510,6 +512,12 @@
       updateUnsavedIndicator(categoryForm);
       return Boolean(draft.editingId && !existing);
     }
+    if (draft.type === "notice") {
+      applyFormDraft(noticeForm, draft.values);
+      renderNoticeFields();
+      updateUnsavedIndicator(noticeForm);
+      return false;
+    }
     if (draft.type === "announcement") {
       applyFormDraft(announcementForm, draft.values);
       renderAnnouncementPreview();
@@ -540,7 +548,7 @@
       }
     }
     try {
-      await loadData();
+      await reloadSettingsAfterSave(null);
       const originalMissing = restoreConflictDraft(draft);
       showToast(originalMissing ? "最新内容已加载；原项目已被删除，当前输入已转为新增项目。" : draft ? "最新内容已加载，当前输入仍保留，请检查后重新保存。" : "内容已更新，请重新执行刚才的操作。", false);
     } catch (reloadError) {
@@ -957,7 +965,7 @@
 
   function auditDescription(log) {
     const actions = { create: "新增", "batch-create": "批量新增", update: "修改", delete: "删除", clear: "清空", import: "导入", restore: "恢复", seed: "初始化" };
-    const types = { "private-type": "私人收藏分类", "hidden-collection": "隐藏收藏", "click-analytics": "点击统计", site: "卡片", category: "分类", settings: "设置", announcement: "公告", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
+    const types = { "private-type": "私人收藏分类", "hidden-collection": "隐藏收藏", "click-analytics": "点击统计", site: "卡片", category: "分类", settings: "设置", announcement: "公告", "entry-notice": "进入提示", analytics: "访问统计", backup: "备份", navigation: "导航数据", "content-version": "历史版本" };
     if (log.action === "move") return `移动 ${log.details?.count} 张卡片至「${log.details?.name || log.details?.target}」`;
     if (log.action === "reorder") return `调整${types[log.entityType] || "内容"}顺序`;
     const name = log.details?.name ? `“${log.details.name}”` : log.entityId;
@@ -1348,6 +1356,11 @@
     announcementForm.elements.endsAt.value = dateTimeLocalValue(announcement.endsAt);
     renderAnnouncementPreview();
     setFormBaseline(announcementForm);
+    applyFormDraft(noticeForm, state.data.entryNotice || { enabled: false, title: "", text: "", icon: "none", enter: "", exit: "" });
+    const world = hiddenCollectionById("new-world")?.name || "新世界";
+    noticeForm.querySelector("[data-entry-help]").textContent = "仅在「" + world + "」密码验证通过后、显示卡片前弹出。";
+    renderNoticeFields();
+    setFormBaseline(noticeForm);
 
     const system = state.data.systemStatus || {};
     const maintenance = system.lastMaintenanceResult;
@@ -1439,7 +1452,7 @@
 
   async function selectTab(tabId) {
     const currentTab = document.querySelector("[data-tab].is-active")?.dataset.tab;
-    if (currentTab === "settings" && tabId !== "settings" && (hiddenSettingsForms.some((form) => isFormDirty(form)) || isFormDirty(announcementForm))) {
+    if (currentTab === "settings" && tabId !== "settings" && (hiddenSettingsForms.some((form) => isFormDirty(form)) || isFormDirty(announcementForm) || isFormDirty(noticeForm))) {
       if (!(await confirmAction("放弃未保存修改", "设置页面还有内容没有保存，确定离开吗？"))) return;
       renderSettings();
     }
@@ -1843,25 +1856,32 @@
     "paper-plane": "飞机消息电报", envelope: "邮件信箱", "user-friends": "用户好友", "box-open": "开箱资源"
   };
   let iconNames;
+  let iconTarget = categoryForm.elements.icon;
   function renderIconChoices(limit = 60) {
     if (!iconNames) return;
     const query = iconSearch.value.trim().toLowerCase().replace(/^fa-/, "");
-    const selected = categoryForm.elements.icon.value.trim();
+    const selected = iconTarget.value.trim();
     const matches = iconNames.filter(name => name.includes(query) || iconKeywords[name]?.includes(query));
+    if (iconTarget === noticeForm.elements.icon) {
+      if ("none 无图标".includes(query)) matches.unshift("none");
+      if ("18+ 年龄".includes(query)) matches.unshift("18+");
+    }
     const first = query || selected.slice(3);
     if (matches.includes(first)) matches.unshift(...matches.splice(matches.indexOf(first), 1));
     iconCount.textContent = query ? (matches.length ? "找到 " + matches.length + " 个图标" : "没有匹配的图标，试试英文名称或其他关键词。") : "常用优先 · 共 " + matches.length + " 个图标";
     const nodes = matches.slice(0, limit).map(name => {
-      const code = "fa-" + name;
+      const special = name === "none" || name === "18+";
+      const code = special ? name : "fa-" + name;
       const button = createElement("button", "icon-choice");
       button.type = "button";
       button.title = code;
       button.setAttribute("aria-label", code);
       button.setAttribute("aria-pressed", String(code === selected));
-      button.append(icon(code), createElement("span", "", name));
+      if (special) button.textContent = name === "none" ? "无图标" : name;
+      else button.append(icon(code), createElement("span", "", name));
       button.addEventListener("click", () => {
-        categoryForm.elements.icon.value = code;
-        categoryForm.elements.icon.dispatchEvent(new Event("input", { bubbles: true }));
+        iconTarget.value = code;
+        iconTarget.dispatchEvent(new Event("input", { bubbles: true }));
         iconDialog.close();
       });
       return button;
@@ -1881,7 +1901,9 @@
     renderIconChoices();
     iconGrid.scrollTop = 0;
   });
-  categoryForm.querySelector("[data-open-icons]").addEventListener("click", async () => {
+  async function openIconLibrary(field) {
+    iconTarget = field;
+    document.getElementById("icon-title").textContent = field === noticeForm.elements.icon ? "选择提示图标" : "选择分类图标";
     iconSearch.value = "";
     iconDialog.showModal();
     iconGrid.scrollTop = 0;
@@ -1899,7 +1921,9 @@
       }
     }
     renderIconChoices();
-  });
+  }
+  categoryForm.querySelector("[data-open-icons]").addEventListener("click", () => openIconLibrary(categoryForm.elements.icon));
+  noticeForm.querySelector("[data-notice-icon]").addEventListener("click", () => openIconLibrary(noticeForm.elements.icon));
   iconDialog.querySelector("[data-close-icons]").addEventListener("click", () => iconDialog.close());
   iconDialog.addEventListener("click", event => {
     if (event.target === iconDialog) iconDialog.close();
@@ -2036,11 +2060,76 @@
         sortOrder: existing?.sortOrder || 0
       } });
       form.elements.passphrase.value = form.elements.passphraseConfirm.value = "";
-      await loadData();
+      await reloadSettingsAfterSave(form);
       showToast(`${existing?.name || "隐藏收藏"}设置已保存。`);
     } catch (error) { if (!(await handleContentConflict(error, `settings:${collectionId}`))) showToast(error.message, true); }
     finally { setFormBusy(form, false); }
   }
+
+  async function reloadSettingsAfterSave(saved) {
+    const epoch = sessionEpoch;
+    const drafts = [announcementForm, noticeForm, ...hiddenSettingsForms]
+      .filter(form => form !== saved && isFormDirty(form))
+      .map(form => [form, formDraftValues(form, true)]);
+    await loadData();
+    if (epoch !== sessionEpoch) return;
+    for (const [form, values] of drafts) {
+      applyFormDraft(form, values);
+      updateUnsavedIndicator(form);
+    }
+    renderNoticeFields();
+    renderAnnouncementPreview();
+  }
+
+  function renderNoticeFields() {
+    const { icon: field, text } = noticeForm.elements;
+    const code = field.value;
+    noticeForm.querySelector("[data-notice-count]").textContent = String(text.value.length);
+    noticeForm.querySelector("[data-notice-icon]").replaceChildren(
+      code === "none" ? "无图标" : code === "18+" ? code : icon(code)
+    );
+  }
+
+  function noticeValues(preview = false) {
+    const values = formDraftValues(noticeForm);
+    for (const key of ["title", "text", "enter", "exit"]) values[key] = values[key].trim();
+    if ((preview || values.enabled) && (!values.title || !values.text)) {
+      showToast("请填写弹窗标题和提示内容。", true);
+      return null;
+    }
+    if ((values.enter || "进入") === (values.exit || "退出")) {
+      showToast("进入和退出按钮的文字不能相同。", true);
+      return null;
+    }
+    return values;
+  }
+
+  noticeForm.addEventListener("input", renderNoticeFields);
+  noticeForm.querySelector("[data-notice-preview]").addEventListener("click", () => {
+    const values = noticeValues(true);
+    if (values) window.SakuraEntryNotice.show(values);
+  });
+  noticeForm.querySelector("[data-notice-reset]").addEventListener("click", async () => {
+    if (!(await confirmAction("恢复默认提示", "替换当前文案和图标，保留启用状态。保存后生效。"))) return;
+    applyFormDraft(noticeForm, { ...state.data.entryNoticeDefaults, enabled: noticeForm.elements.enabled.checked });
+    renderNoticeFields();
+    updateUnsavedIndicator(noticeForm);
+  });
+  noticeForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const values = noticeValues();
+    if (!values) return;
+    if (state.data.entryNotice.enabled && !values.enabled &&
+        !(await confirmAction("关闭进入提示", "关闭后，密码验证通过将直接显示该板块内容。确定关闭吗？"))) return;
+    setFormBusy(noticeForm, true);
+    try {
+      await api("/api/admin/entry-notice", { method: "PUT", body: values });
+      await reloadSettingsAfterSave(noticeForm);
+      showToast(values.enabled ? "进入提示已保存并启用。" : "进入提示已保存，当前未启用。");
+    } catch (error) {
+      if (!(await handleContentConflict(error, "notice"))) showToast(error.message, true);
+    } finally { setFormBusy(noticeForm, false); }
+  });
 
   function renderAnnouncementPreview() {
     const text = announcementForm.elements.text.value.trim();
@@ -2065,7 +2154,7 @@
         startsAt,
         endsAt
       } });
-      await loadData();
+      await reloadSettingsAfterSave(form);
       showToast(form.elements.enabled.checked ? "临时公告已保存并启用。" : "临时公告已保存，当前未启用。");
     } catch (error) { if (!(await handleContentConflict(error, "announcement"))) showToast(error.message, true); }
     finally { setFormBusy(form, false); }
@@ -2110,7 +2199,7 @@
     try {
       await api("/api/admin/import/validate", { method: "POST", body: backup });
     } catch (error) { showToast(error.message, true); return; }
-    if (!(await confirmAction("导入备份", "系统会先下载当前数据备份，再替换全部分类、卡片、隐藏收藏设置和备份内的公告。保留当前密码，忽略旧备份中的密码。确定继续吗？"))) return;
+    if (!(await confirmAction("导入备份", "系统会先下载当前数据备份，再替换全部分类、卡片、隐藏收藏设置和备份内的公告和进入提示。保留当前密码，忽略旧备份中的密码。确定继续吗？"))) return;
     if (!(await exportBackup("导入前的当前数据已自动备份。"))) {
       showToast("当前数据未能备份，已取消导入。", true);
       return;
